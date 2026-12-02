@@ -58,6 +58,14 @@ struct SSHCommandBuilderTests {
         #expect(which.arguments[0] == "-o")
         #expect(which.arguments[1] == "BatchMode=yes")
         #expect(which.arguments[3] == "ConnectTimeout=8")
+
+        let install = try CommandBuilder.installWakeOnLan(settings: sampleSettings())
+        #expect(install.remoteCommand == CommandBuilder.wakeOnLanInstallCommand)
+        #expect(install.remoteCommand.contains("sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y wakeonlan"))
+        #expect(install.remoteCommand.contains("sudo -S -p \"\" env DEBIAN_FRONTEND=noninteractive apt-get install -y wakeonlan"))
+        #expect(install.remoteCommand.contains("echo no-apt >&2"))
+        #expect(!install.remoteCommand.contains("one-time-secret"))
+        #expect(install.arguments.contains("BatchMode=yes"))
     }
 
     @Test func rejectsInjectionBeforeBuildingACommand() {

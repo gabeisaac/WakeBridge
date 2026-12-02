@@ -313,7 +313,7 @@ struct PhoneRootView: View {
                     SecureField("SSH password", text: $password)
                     Button(connectionTitle) { model.connect(password: password) }
                         .disabled(connectionIsRunning)
-                    Text("The bridge stays on and wakes the other computers. A password is used once to create a login key and is not saved. Connect over Tailscale, or from the same network.")
+                    Text("The bridge stays on and wakes the other computers. A password is used once to create a login key and is not saved. If wakeonlan is missing, Connect installs it. Connect over Tailscale, or from the same network.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     DisclosureGroup("Advanced", isExpanded: $showAdvanced) {

@@ -13,23 +13,11 @@ The iPhone app is installed from [Shrimpweb Repo](https://shrimpweb.com/altstore
 - [Add to AltStore](altstore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 - [Add to SideStore](sidestore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 
-The latest Mac build is on the GitHub releases page. The iPhone app on Shrimpweb Repo is WakeBridge 1.0.4, and that file is also attached to the 1.0.4 GitHub release.
+The latest Mac build is on the GitHub releases page. The iPhone app on Shrimpweb Repo is WakeBridge 1.0.6, and that file is also attached to the 1.0.6 GitHub release.
 
 ## Before the first wake
 
-From Terminal, this should print `ok` and a path, with no password prompt and no question about the host key. Use your own bridge:
-
-```sh
-ssh -o BatchMode=yes -o ConnectTimeout=8 wake@bridge.example 'echo ok && command -v wakeonlan'
-```
-
-Open Settings and choose Connect. A password there is used once to install a key and is not saved. Later wakes use that key. Trust host key and Replace saved host key are under Advanced, for when the host key is new or has changed.
-
-If `wakeonlan` is missing on the bridge:
-
-```sh
-ssh wake@bridge.example 'sudo apt-get install -y wakeonlan'
-```
+Open Settings and choose Connect. A password there is used once to install a login key and is not saved. If the bridge is missing `wakeonlan`, Connect installs it with `apt-get`. If that fails, Connect tells you what to do, and the next Connect tries again. Later wakes use the key. Trust host key and Replace saved host key are under Advanced, for when the host key is new or has changed.
 
 The computer you want to wake needs Wake-on-LAN enabled in its firmware, and it needs to be on the same LAN as the bridge. The magic packet goes to `192.168.0.255` unless you set another broadcast address on that device.
 

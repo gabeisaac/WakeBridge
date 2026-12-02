@@ -32,6 +32,7 @@ final class ManualClock: @unchecked Sendable {
 actor MockSSH: SSHExecuting {
     private var results: [SSHResult]
     private var calls: [SSHCommand] = []
+    private var remoteInputs: [String] = []
     private var passwordSupplied = false
     private var passwordLeaked = false
 
@@ -49,8 +50,19 @@ actor MockSSH: SSHExecuting {
         return try deliver(command)
     }
 
+    func run(_ command: SSHCommand, password: String, remoteInput: String) async throws -> SSHResult {
+        passwordSupplied = !password.isEmpty
+        passwordLeaked = command.arguments.contains { $0.contains(password) }
+        remoteInputs.append(remoteInput)
+        return try deliver(command)
+    }
+
     func recordedCalls() -> [SSHCommand] {
         calls
+    }
+
+    func recordedRemoteInputs() -> [String] {
+        remoteInputs
     }
 
     func passwordWasSupplied() -> Bool {

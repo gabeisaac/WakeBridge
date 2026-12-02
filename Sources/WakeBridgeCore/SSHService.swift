@@ -16,6 +16,8 @@ public protocol SSHExecuting: Sendable {
     func run(_ command: SSHCommand) async throws -> SSHResult
     /// `password` is used only for this process, through SSH_ASKPASS. It is not an argument.
     func run(_ command: SSHCommand, password: String) async throws -> SSHResult
+    /// `password` is still SSH_ASKPASS only. `remoteInput` is the remote command's stdin, used for `sudo -S`.
+    func run(_ command: SSHCommand, password: String, remoteInput: String) async throws -> SSHResult
 }
 
 public enum SSHFailureFormatting {
@@ -105,19 +107,24 @@ public final class ProcessSSHService: SSHExecuting, @unchecked Sendable {
     public init() {}
 
     public func run(_ command: SSHCommand) async throws -> SSHResult {
-        try await execute(command, password: nil)
+        try await execute(command, password: nil, remoteInput: nil)
     }
 
     public func run(_ command: SSHCommand, password: String) async throws -> SSHResult {
-        try await execute(command, password: password)
+        try await execute(command, password: password, remoteInput: nil)
     }
 
-    private func execute(_ command: SSHCommand, password: String?) async throws -> SSHResult {
+    public func run(_ command: SSHCommand, password: String, remoteInput: String) async throws -> SSHResult {
+        try await execute(command, password: password, remoteInput: remoteInput)
+    }
+
+    private func execute(_ command: SSHCommand, password: String?, remoteInput: String?) async throws -> SSHResult {
         let askPass = try password.map(AskPassFiles.init)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: command.launchPath)
         process.arguments = command.arguments
-        process.standardInput = FileHandle.nullDevice
+        let inputPipe = Pipe()
+        process.standardInput = remoteInput == nil ? FileHandle.nullDevice : inputPipe
         process.qualityOfService = .userInitiated
         askPass?.apply(to: process)
 
@@ -127,6 +134,11 @@ public final class ProcessSSHService: SSHExecuting, @unchecked Sendable {
         process.standardError = errorPipe
 
         try process.run()
+        if let remoteInput {
+            let writer = inputPipe.fileHandleForWriting
+            writer.write(Data(remoteInput.utf8))
+            try? writer.close()
+        }
         if Task.isCancelled, process.isRunning {
             process.terminate()
         }

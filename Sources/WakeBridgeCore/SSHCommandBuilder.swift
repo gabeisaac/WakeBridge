@@ -129,6 +129,19 @@ public enum CommandBuilder {
         try remote(settings, "command -v wakeonlan")
     }
 
+    /// Fixed remote script. The sudo password is not part of this command; it is written to the remote command's stdin.
+    public static let wakeOnLanInstallCommand = """
+    if command -v wakeonlan >/dev/null 2>&1; then command -v wakeonlan; exit 0; fi; \
+    if ! command -v apt-get >/dev/null 2>&1; then echo no-apt >&2; exit 2; fi; \
+    if sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y wakeonlan >/dev/null; then command -v wakeonlan; exit 0; fi; \
+    sudo -S -p "" env DEBIAN_FRONTEND=noninteractive apt-get install -y wakeonlan >/dev/null; \
+    command -v wakeonlan
+    """
+
+    public static func installWakeOnLan(settings: BridgeSettings) throws -> SSHCommand {
+        try remote(settings, wakeOnLanInstallCommand)
+    }
+
     private static func remote(
         _ settings: BridgeSettings,
         _ command: String,

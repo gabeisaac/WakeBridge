@@ -215,10 +215,67 @@ public final class WakeEngine: @unchecked Sendable {
                 installedKeyPath: privateKeyPath
             )
         }
+        if check.message == Self.missingWakeOnLan {
+            return await installWakeOnLan(settings: keyed, password: password, privateKeyPath: privateKeyPath)
+        }
         return ConnectionReport(
             succeeded: check.succeeded,
             message: check.message,
             installedKeyPath: privateKeyPath
+        )
+    }
+
+    /// Uses the password once on the remote command's stdin. It is not saved and it is not an SSH argument.
+    private func installWakeOnLan(
+        settings: BridgeSettings,
+        password: String,
+        privateKeyPath: String
+    ) async -> ConnectionReport {
+        let result: SSHResult
+        do {
+            let command = try CommandBuilder.installWakeOnLan(settings: settings)
+            result = try await ssh.run(command, password: password, remoteInput: password + "\n")
+        } catch let error as InputError {
+            return ConnectionReport(succeeded: false, message: error.description, installedKeyPath: privateKeyPath)
+        } catch {
+            return ConnectionReport(succeeded: false, message: WakeCopy.couldNotRunSSH, installedKeyPath: privateKeyPath)
+        }
+
+        let scrubbed = scrub(result, password: password)
+        if scrubbed.exitCode == 0, wakeOnLanPath(in: scrubbed.stdout) != nil {
+            return ConnectionReport(
+                succeeded: true,
+                message: "Key login is set up. wakeonlan was installed on the bridge. The password was not saved.",
+                installedKeyPath: privateKeyPath
+            )
+        }
+        let combined = scrubbed.stderr + "\n" + scrubbed.stdout
+        if combined.contains("no-apt") {
+            return ConnectionReport(
+                succeeded: false,
+                message: Self.noAptWakeOnLan,
+                installedKeyPath: privateKeyPath
+            )
+        }
+        return ConnectionReport(
+            succeeded: false,
+            message: Self.couldNotInstallWakeOnLan,
+            installedKeyPath: privateKeyPath
+        )
+    }
+
+    private func wakeOnLanPath(in stdout: String) -> String? {
+        stdout.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .last { $0.hasPrefix("/") && $0.contains("wakeonlan") }
+    }
+
+    private func scrub(_ result: SSHResult, password: String) -> SSHResult {
+        guard !password.isEmpty else { return result }
+        return SSHResult(
+            exitCode: result.exitCode,
+            stdout: result.stdout.replacingOccurrences(of: password, with: ""),
+            stderr: result.stderr.replacingOccurrences(of: password, with: "")
         )
     }
 
@@ -256,11 +313,12 @@ public final class WakeEngine: @unchecked Sendable {
         if whichResult.exitCode == 0, !path.isEmpty {
             return ConnectionReport(succeeded: true, message: "Connected. The bridge can send wake packets.")
         }
-        return ConnectionReport(
-            succeeded: false,
-            message: "Connected, but the bridge is missing the wakeonlan command. Install it there, then connect again."
-        )
+        return ConnectionReport(succeeded: false, message: Self.missingWakeOnLan)
     }
+
+    public static let missingWakeOnLan = "The bridge is missing wakeonlan. Enter the SSH password and choose Connect to install it, or install it on the bridge and choose Connect again."
+    public static let noAptWakeOnLan = "This bridge has no apt-get, so WakeBridge could not install wakeonlan. Install the wakeonlan package on the bridge, then choose Connect again. The password was not saved."
+    public static let couldNotInstallWakeOnLan = "WakeBridge could not install wakeonlan. Enter the SSH password and choose Connect to try again, or on the bridge run sudo apt-get install -y wakeonlan and then choose Connect again. The password was not saved."
 
     private func reportSetupFailure(
         device: Device,

@@ -16,10 +16,14 @@ final class PhoneSSHService: SSHExecuting, @unchecked Sendable {
     }
 
     func run(_ command: SSHCommand, password: String) async throws -> SSHResult {
-        try await perform(command, password: password)
+        try await perform(command, password: password, remoteInput: nil)
     }
 
-    private func perform(_ command: SSHCommand, password: String?) async throws -> SSHResult {
+    func run(_ command: SSHCommand, password: String, remoteInput: String) async throws -> SSHResult {
+        try await perform(command, password: password, remoteInput: remoteInput)
+    }
+
+    private func perform(_ command: SSHCommand, password: String?, remoteInput: String? = nil) async throws -> SSHResult {
         if command.launchPath.hasSuffix("ssh-keygen") {
             guard let index = command.arguments.firstIndex(of: "-R"),
                   command.arguments.indices.contains(index + 1) else {
@@ -34,9 +38,7 @@ final class PhoneSSHService: SSHExecuting, @unchecked Sendable {
         }
 
         let authentication: SSHAuthenticationMethod
-        if let password {
-            authentication = .passwordBased(username: request.user, password: password)
-        } else if let keyPath = request.keyPath {
+        if let keyPath = request.keyPath {
             do {
                 let pem = try String(contentsOfFile: keyPath, encoding: .utf8)
                 let key = try Ed25519OpenSSH.privateKey(fromPEM: pem)
@@ -44,6 +46,8 @@ final class PhoneSSHService: SSHExecuting, @unchecked Sendable {
             } catch {
                 return SSHResult(exitCode: 255, stdout: "", stderr: "Identity file \(keyPath) not accessible: no such file or directory.\n")
             }
+        } else if let password {
+            authentication = .passwordBased(username: request.user, password: password)
         } else {
             return SSHResult(exitCode: 255, stdout: "", stderr: "Permission denied (publickey).\n")
         }
@@ -63,30 +67,49 @@ final class PhoneSSHService: SSHExecuting, @unchecked Sendable {
             return failure(error)
         }
 
-        var stdout = ""
-        var stderr = ""
+        let box = OutputBox()
         do {
-            let stream = try await client.executeCommandStream(request.remote)
-            for try await chunk in stream {
-                switch chunk {
-                case .stdout(let buffer):
-                    stdout += Self.text(buffer)
-                case .stderr(let buffer):
-                    stderr += Self.text(buffer)
-                }
+            let result: SSHResult
+            if let remoteInput {
+                result = try await execWithInput(client: client, remote: request.remote, remoteInput: remoteInput, box: box)
+            } else {
+                result = try await read(client.executeCommandStream(request.remote), box: box)
             }
             try? await client.close()
-            return SSHResult(exitCode: 0, stdout: stdout, stderr: stderr)
+            return result
         } catch let failed as SSHClient.CommandFailed {
             try? await client.close()
-            return SSHResult(exitCode: Int32(failed.exitCode), stdout: stdout, stderr: stderr)
+            return SSHResult(exitCode: Int32(failed.exitCode), stdout: box.stdout, stderr: box.stderr)
         } catch {
             try? await client.close()
-            if stdout.isEmpty && stderr.isEmpty {
+            if box.stdout.isEmpty && box.stderr.isEmpty {
                 return failure(error)
             }
-            return SSHResult(exitCode: 255, stdout: stdout, stderr: stderr + "\n" + String(describing: error))
+            return SSHResult(exitCode: 255, stdout: box.stdout, stderr: box.stderr + "\n" + String(describing: error))
         }
+    }
+
+    /// Writes the sudo password to the remote command's stdin. A closed channel is ignored: the command may exit before reading it.
+    private func execWithInput(client: SSHClient, remote: String, remoteInput: String, box: OutputBox) async throws -> SSHResult {
+        try await client.withExec(remote) { inbound, outbound in
+            async let written: Void = Self.writeInput(outbound, remoteInput)
+            for try await output in inbound {
+                box.append(output)
+            }
+            _ = await written
+        }
+        return SSHResult(exitCode: 0, stdout: box.stdout, stderr: box.stderr)
+    }
+
+    private static func writeInput(_ outbound: TTYStdinWriter, _ remoteInput: String) async {
+        try? await outbound.write(ByteBuffer(string: remoteInput))
+    }
+
+    private func read(_ stream: AsyncThrowingStream<ExecCommandOutput, Error>, box: OutputBox) async throws -> SSHResult {
+        for try await chunk in stream {
+            box.append(chunk)
+        }
+        return SSHResult(exitCode: 0, stdout: box.stdout, stderr: box.stderr)
     }
 
     private func failure(_ error: Error) -> SSHResult {
@@ -131,6 +154,20 @@ final class PhoneSSHService: SSHExecuting, @unchecked Sendable {
     private static func text(_ buffer: ByteBuffer) -> String {
         var copy = buffer
         return copy.readString(length: copy.readableBytes) ?? ""
+    }
+
+    private final class OutputBox: @unchecked Sendable {
+        var stdout = ""
+        var stderr = ""
+
+        func append(_ chunk: ExecCommandOutput) {
+            switch chunk {
+            case .stdout(let buffer):
+                stdout += PhoneSSHService.text(buffer)
+            case .stderr(let buffer):
+                stderr += PhoneSSHService.text(buffer)
+            }
+        }
     }
 
     private struct Request {

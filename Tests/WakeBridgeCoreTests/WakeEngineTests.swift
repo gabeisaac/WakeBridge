@@ -156,6 +156,8 @@ struct WakeEngineTests {
         #expect(calls[0].remoteCommand.contains(publicKey))
         #expect(calls[1].arguments.contains("IdentitiesOnly=yes"))
         #expect(calls[1].arguments.contains(privateKey))
+        #expect(calls.count == 3)
+        #expect(await ssh.recordedRemoteInputs().isEmpty)
 
         let rejected = MockSSH([
             SSHResult(exitCode: 255, stdout: "", stderr: "Permission denied (password).\n")
@@ -171,6 +173,106 @@ struct WakeEngineTests {
         #expect(failure.installedKeyPath == nil)
         let rejectedLeaked = await rejected.passwordWasLeaked()
         #expect(!rejectedLeaked)
+    }
+
+    @Test func firstSetupInstallsWakeOnLanWhenItIsMissing() async {
+        let publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA wakebridge"
+        let privateKey = "/tmp/WakeBridge/id_ed25519"
+        let password = "one-time-secret"
+        let ssh = MockSSH([
+            SSHResult(exitCode: 0, stdout: "", stderr: ""),
+            SSHResult(exitCode: 0, stdout: "ok\n", stderr: ""),
+            SSHResult(exitCode: 1, stdout: "", stderr: ""),
+            SSHResult(exitCode: 0, stdout: "/usr/bin/wakeonlan\n", stderr: "")
+        ])
+        let report = await engine(ssh: ssh, clock: ManualClock(fixed)).installKeyLogin(
+            settings: sampleSettings(),
+            privateKeyPath: privateKey,
+            publicKeyLine: publicKey,
+            password: password
+        )
+        let calls = await ssh.recordedCalls()
+        #expect(report.succeeded)
+        #expect(report.message == "Key login is set up. wakeonlan was installed on the bridge. The password was not saved.")
+        #expect(report.installedKeyPath == privateKey)
+        #expect(calls.count == 4)
+        #expect(calls[3].remoteCommand == CommandBuilder.wakeOnLanInstallCommand)
+        #expect(calls[3].remoteCommand.contains("sudo -S -p \"\""))
+        #expect(!calls[3].arguments.contains { $0.contains(password) })
+        #expect(await ssh.recordedRemoteInputs() == [password + "\n"])
+        #expect(await ssh.passwordWasLeaked() == false)
+
+        let noApt = MockSSH([
+            SSHResult(exitCode: 0, stdout: "", stderr: ""),
+            SSHResult(exitCode: 0, stdout: "ok\n", stderr: ""),
+            SSHResult(exitCode: 1, stdout: "", stderr: ""),
+            SSHResult(exitCode: 2, stdout: "", stderr: "no-apt\n")
+        ])
+        let missingApt = await engine(ssh: noApt, clock: ManualClock(fixed)).installKeyLogin(
+            settings: sampleSettings(),
+            privateKeyPath: privateKey,
+            publicKeyLine: publicKey,
+            password: password
+        )
+        #expect(!missingApt.succeeded)
+        #expect(missingApt.installedKeyPath == privateKey)
+        #expect(missingApt.message == WakeEngine.noAptWakeOnLan)
+        #expect(!missingApt.message.contains(password))
+
+        let refused = MockSSH([
+            SSHResult(exitCode: 0, stdout: "", stderr: ""),
+            SSHResult(exitCode: 0, stdout: "ok\n", stderr: ""),
+            SSHResult(exitCode: 1, stdout: "", stderr: ""),
+            SSHResult(exitCode: 1, stdout: password + "\n", stderr: "sudo: a password is required\n")
+        ])
+        let failedInstall = await engine(ssh: refused, clock: ManualClock(fixed)).installKeyLogin(
+            settings: sampleSettings(),
+            privateKeyPath: privateKey,
+            publicKeyLine: publicKey,
+            password: password
+        )
+        #expect(!failedInstall.succeeded)
+        #expect(failedInstall.installedKeyPath == privateKey)
+        #expect(failedInstall.message == WakeEngine.couldNotInstallWakeOnLan)
+        #expect(!failedInstall.message.contains(password))
+    }
+
+    @Test func connectTriesTheInstallAgainAfterItFails() async {
+        let publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA wakebridge"
+        let privateKey = "/tmp/WakeBridge/id_ed25519"
+        let password = "one-time-secret"
+        let ssh = MockSSH([
+            SSHResult(exitCode: 0, stdout: "", stderr: ""),
+            SSHResult(exitCode: 0, stdout: "ok\n", stderr: ""),
+            SSHResult(exitCode: 1, stdout: "", stderr: ""),
+            SSHResult(exitCode: 1, stdout: "", stderr: "sudo: a password is required\n"),
+            SSHResult(exitCode: 0, stdout: "", stderr: ""),
+            SSHResult(exitCode: 0, stdout: "ok\n", stderr: ""),
+            SSHResult(exitCode: 1, stdout: "", stderr: ""),
+            SSHResult(exitCode: 0, stdout: "/usr/bin/wakeonlan\n", stderr: "")
+        ])
+        let wake = engine(ssh: ssh, clock: ManualClock(fixed))
+        let first = await wake.installKeyLogin(
+            settings: sampleSettings(),
+            privateKeyPath: privateKey,
+            publicKeyLine: publicKey,
+            password: password
+        )
+        #expect(!first.succeeded)
+        #expect(first.message == WakeEngine.couldNotInstallWakeOnLan)
+        #expect(first.installedKeyPath == privateKey)
+
+        let second = await wake.installKeyLogin(
+            settings: sampleSettings(),
+            privateKeyPath: privateKey,
+            publicKeyLine: publicKey,
+            password: password
+        )
+        #expect(second.succeeded)
+        #expect(second.message == "Key login is set up. wakeonlan was installed on the bridge. The password was not saved.")
+        let installs = await ssh.recordedCalls().filter { $0.remoteCommand == CommandBuilder.wakeOnLanInstallCommand }
+        #expect(installs.count == 2)
+        #expect(await ssh.passwordWasLeaked() == false)
     }
 
     @Test func managedKeyIsCreatedOnceAndStaysPrivate() throws {
@@ -258,7 +360,7 @@ struct WakeEngineTests {
         let missingEngine = WakeEngine(ssh: missing, clock: { fixed }, sleep: { _ in })
         let report = await missingEngine.testConnection(settings: sampleSettings())
         #expect(!report.succeeded)
-        #expect(report.message == "Connected, but the bridge is missing the wakeonlan command. Install it there, then connect again.")
+        #expect(report.message == WakeEngine.missingWakeOnLan)
 
         let down = MockSSH([sshTimedOut()])
         let downEngine = WakeEngine(ssh: down, clock: { fixed }, sleep: { _ in })
@@ -321,6 +423,10 @@ private final class ThrowingSSH: SSHExecuting, @unchecked Sendable {
     func run(_ command: SSHCommand, password: String) async throws -> SSHResult {
         try await run(command)
     }
+
+    func run(_ command: SSHCommand, password: String, remoteInput: String) async throws -> SSHResult {
+        try await run(command)
+    }
 }
 
 private actor ArrivalCounter {
@@ -357,6 +463,10 @@ private final class OverlapSSH: SSHExecuting, @unchecked Sendable {
     }
 
     func run(_ command: SSHCommand, password: String) async throws -> SSHResult {
+        try await perform(command)
+    }
+
+    func run(_ command: SSHCommand, password: String, remoteInput: String) async throws -> SSHResult {
         try await perform(command)
     }
 

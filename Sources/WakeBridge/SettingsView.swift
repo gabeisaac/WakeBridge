@@ -203,7 +203,7 @@ struct SettingsView: View {
                     model.installKeyLogin(password: entered)
                 }
             }
-            .help("With a password, creates a login key. Without one, checks the key you already have.")
+            .help("With a password, creates a login key and installs wakeonlan if it is missing. Without one, checks the key you already have.")
             .disabled(busy || !model.bridgeSettingsAreValid)
             if busy {
                 ProgressView()
@@ -212,7 +212,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        Text("The bridge stays on and wakes the other computers. A password is used once to create a login key and is not saved.")
+        Text("The bridge stays on and wakes the other computers. A password is used once to create a login key and is not saved. If wakeonlan is missing, Connect installs it.")
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
