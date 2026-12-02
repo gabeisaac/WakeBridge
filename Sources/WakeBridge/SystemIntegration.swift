@@ -37,7 +37,7 @@ enum LoginItemController {
 }
 
 enum AppTermination {
-    /// Set only by WakeBridge's own Quit command. Dock, Vorssaint, and closing the window do not set this.
+    /// Set by Quit and by Check for Updates. Closing the window does not set this.
     static var requestedByUser = false
 
     static func quit() {
