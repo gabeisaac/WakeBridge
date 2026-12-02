@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var pendingImport: Data?
     @State private var showImportChoice = false
     @State private var transferMessage: String?
+    @StateObject private var updater = MacUpdater()
 
     var body: some View {
         Form {
@@ -74,6 +75,19 @@ struct SettingsView: View {
                 Toggle("Notify when a wake fails", isOn: preference(\.notifyWhenFailed) { $0.notifyWhenFailed = $1 })
                 Toggle(isOn: preference(\.notifyWhenAlreadyOnline) { $0.notifyWhenAlreadyOnline = $1 }) {
                     HelpLabel("Notify if already on", help: "A wake that finds the computer already on stays quiet unless this is on.")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Button("Check for Updates") { updater.check() }
+                            .disabled(updater.isBusy)
+                        HelpMark(text: "Looks on GitHub for a newer Mac release. If one is found, WakeBridge downloads it, installs it, and restarts.")
+                    }
+                    if !updater.status.isEmpty {
+                        Text(updater.status)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if let message = model.loginItemMessage {
                     Text(message)

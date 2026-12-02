@@ -4,6 +4,7 @@
 build/
 build-phone/
 build-device/
+build-release/
 DerivedData/
 xcuserdata/
 *.xcuserstate

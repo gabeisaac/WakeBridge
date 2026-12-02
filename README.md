@@ -13,7 +13,7 @@ The iPhone app is installed from [Shrimpweb Repo](https://shrimpweb.com/altstore
 - [Add to AltStore](altstore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 - [Add to SideStore](sidestore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 
-The build on Shrimpweb Repo is WakeBridge 1.0.3. This repository is the newer source. A matching iPhone file is attached to a GitHub release when that build is published.
+Shrimpweb Repo and the GitHub release both carry WakeBridge 1.0.4. The iPhone file on the release is the same file AltStore installs.
 
 ## Before the first wake
 
@@ -71,7 +71,7 @@ Copy a build to `/Applications` if you turn on Launch at Login. macOS may ask yo
 
 Click the bolt to open the menu. Right-click wakes every computer included in Wake All, unless Settings says it wakes the favorite. The favorite is the starred computer, or the first one if none is starred. The shortcut starts as Control-Option-W and wakes the favorite from anywhere; Settings can change or clear it. `open wakebridge://wake/Office-PC` does the same for a named computer: the URL stays on this Mac and WakeBridge still sends the packet over SSH. A wake sends three magic packets, one second apart, unless Settings changes the count. macOS notifies you when a wake comes online or fails. A computer that was already on stays quiet unless that notification is turned on. Wake All wakes every included computer, and each one keeps its own status, so several can run together.
 
-Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row. Hold the pointer over it, or click it.
+Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row. Hold the pointer over it, or click it. Check for Updates looks at the latest GitHub release. A newer Mac build is downloaded, installed, and WakeBridge restarts. The iPhone app is updated from Shrimpweb Repo in AltStore or SideStore.
 
 The dot next to a device is:
 
