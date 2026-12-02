@@ -21,6 +21,39 @@ Open Settings and choose Connect. A password there is used once to install a log
 
 The computer you want to wake needs Wake-on-LAN enabled in its firmware, and it needs to be on the same LAN as the bridge. The magic packet goes to `192.168.0.255` unless you set another broadcast address on that device.
 
+## Using it
+
+Click the bolt in the menu bar to open the menu.
+
+<img src="Images/menu.png" width="340" alt="The WakeBridge menu">
+
+Open WakeBridge… shows the computers in a window.
+
+<img src="Images/devices.png" width="720" alt="The WakeBridge Devices window">
+
+Right-click wakes every computer included in Wake All, unless Settings says it wakes the favorite. The favorite is the starred computer, or the first one if none is starred. The shortcut starts as Control-Option-W and wakes the favorite from anywhere; Settings can change or clear it. `open wakebridge://wake/Office-PC` does the same for a named computer: the URL stays on this Mac and WakeBridge still sends the packet over SSH. A wake sends three magic packets, one second apart, unless Settings changes the count. macOS notifies you when a wake comes online or fails. A computer that was already on stays quiet unless that notification is turned on. Wake All wakes every included computer, and each one keeps its own status, so several can run together.
+
+Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row. Hold the pointer over it, or click it. Check for Updates looks at the latest GitHub release. A newer Mac build is downloaded, installed, and WakeBridge restarts. The iPhone app is updated from Shrimpweb Repo in AltStore or SideStore.
+
+The dot next to a device is:
+
+- grey until it has been checked
+- orange, with a spinner, while a wake is in progress
+- green when it is online, or after it wakes
+- red when the wake fails, the bridge cannot be reached, or a status check finds it offline
+
+Opening the menu does not contact the bridge. Turn on “Check devices when the menu opens” in Settings to refresh statuses then, and again every 60 seconds while the menu stays open. The app does not poll in the background. After this Mac sleeps, green results are cleared and checked again when it wakes, so a stale “online” does not stick around.
+
+Open WakeBridge… opens one window. Devices and Settings are tabs in that window: the device list is where you add, edit, remove, drag to reorder, and wake. WakeBridge is a menu bar app. Closing the window, or quitting its Dock icon, removes the icon and leaves the menu bar item running. That is part of the app, so it holds on any Mac, including ones where another utility quits apps after their last window closes. Quit in the WakeBridge menu is what actually quits.
+
+The first SSH connection has to trust the bridge host key. Settings has Trust host key, which saves a new key, and Replace saved host key, which drops the old one and saves the current one. Ordinary wakes still refuse a key this Mac has not accepted.
+
+The first launch starts with no devices and an empty bridge. Devices and settings live in:
+
+```text
+~/Library/Application Support/WakeBridge/store.json
+```
+
 ## Build and run
 
 Open `WakeBridge.xcodeproj` in Xcode 16 or later, or from the `WakeBridge` directory:
@@ -54,39 +87,6 @@ swift build
 The package build is a bare executable. Use the Xcode build above when you want the menu bar app bundle, the icon, and the login item.
 
 Copy a build to `/Applications` if you turn on Launch at Login. macOS may ask you to approve that in System Settings → General → Login Items.
-
-## Using it
-
-Click the bolt in the menu bar to open the menu.
-
-<img src="Images/menu.png" width="340" alt="The WakeBridge menu">
-
-Open WakeBridge… shows the computers in a window.
-
-<img src="Images/devices.png" width="720" alt="The WakeBridge Devices window">
-
-Right-click wakes every computer included in Wake All, unless Settings says it wakes the favorite. The favorite is the starred computer, or the first one if none is starred. The shortcut starts as Control-Option-W and wakes the favorite from anywhere; Settings can change or clear it. `open wakebridge://wake/Office-PC` does the same for a named computer: the URL stays on this Mac and WakeBridge still sends the packet over SSH. A wake sends three magic packets, one second apart, unless Settings changes the count. macOS notifies you when a wake comes online or fails. A computer that was already on stays quiet unless that notification is turned on. Wake All wakes every included computer, and each one keeps its own status, so several can run together.
-
-Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row. Hold the pointer over it, or click it. Check for Updates looks at the latest GitHub release. A newer Mac build is downloaded, installed, and WakeBridge restarts. The iPhone app is updated from Shrimpweb Repo in AltStore or SideStore.
-
-The dot next to a device is:
-
-- grey until it has been checked
-- orange, with a spinner, while a wake is in progress
-- green when it is online, or after it wakes
-- red when the wake fails, the bridge cannot be reached, or a status check finds it offline
-
-Opening the menu does not contact the bridge. Turn on “Check devices when the menu opens” in Settings to refresh statuses then, and again every 60 seconds while the menu stays open. The app does not poll in the background. After this Mac sleeps, green results are cleared and checked again when it wakes, so a stale “online” does not stick around.
-
-Open WakeBridge… opens one window. Devices and Settings are tabs in that window: the device list is where you add, edit, remove, drag to reorder, and wake. WakeBridge is a menu bar app. Closing the window, or quitting its Dock icon, removes the icon and leaves the menu bar item running. That is part of the app, so it holds on any Mac, including ones where another utility quits apps after their last window closes. Quit in the WakeBridge menu is what actually quits.
-
-The first SSH connection has to trust the bridge host key. Settings has Trust host key, which saves a new key, and Replace saved host key, which drops the old one and saves the current one. Ordinary wakes still refuse a key this Mac has not accepted.
-
-The first launch starts with no devices and an empty bridge. Devices and settings live in:
-
-```text
-~/Library/Application Support/WakeBridge/store.json
-```
 
 ## iPhone
 
