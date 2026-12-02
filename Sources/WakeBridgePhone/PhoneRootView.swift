@@ -174,14 +174,14 @@ struct PhoneRootView: View {
         }
         .onAppear { model.refreshQuietly() }
         .confirmationDialog(
-            "Wake \(model.wakeAllTargets.count) computers?",
+            WakeSelection.wakeAllConfirmationTitle(for: model.wakeAllTargets),
             isPresented: Binding(get: { model.pendingWakeAll }, set: { model.pendingWakeAll = $0 }),
             titleVisibility: .visible
         ) {
             Button("Wake") { model.performWakeAll() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(model.wakeAllTargets.map(\.name).joined(separator: ", "))
+            Text(WakeSelection.wakeAllConfirmationDetail(for: model.wakeAllTargets))
         }
         .confirmationDialog("Import computers?", isPresented: $showImportChoice, titleVisibility: .visible) {
             Button("Replace the list") { applyImport(.replace) }
@@ -346,7 +346,7 @@ struct PhoneRootView: View {
             } header: {
                 Text("Wake")
             } footer: {
-                Text("Confirms before waking more than one computer. A computer that is already on stays quiet unless that notification is on.")
+                Text("Asks before Wake All, including a single computer. A computer that is already on stays quiet unless that notification is on.")
             }
             Section {
                 Stepper(value: sshPortBinding, in: 1...65535) {

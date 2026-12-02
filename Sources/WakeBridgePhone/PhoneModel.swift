@@ -107,7 +107,7 @@ final class PhoneModel: ObservableObject {
     func wakeAll() {
         let targets = wakeAllTargets
         guard !targets.isEmpty else { return }
-        if settings.confirmWakeAll, targets.count > 1 {
+        if WakeSelection.shouldConfirmWakeAll(enabled: settings.confirmWakeAll, targets: targets) {
             pendingWakeAll = true
             return
         }

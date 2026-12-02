@@ -19,6 +19,42 @@ struct WakeChoicesTests {
         #expect(targets.map(\.name) == ["Included"])
     }
 
+    @Test func askBeforeWakeAllAsksForOneComputer() {
+        let office = sampleDevice(name: "Office-PC")
+        var excluded = sampleDevice(name: "Skipped", ip: "192.168.0.103", mac: "aa:bb:cc:dd:ee:ff")
+        excluded.includeInWakeAll = false
+        let studio = sampleDevice(name: "Studio-Mac", ip: "192.168.0.104", mac: "00:11:22:33:44:66")
+
+        let one = WakeSelection.wakeAllTargets(in: [office])
+        #expect(WakeSelection.shouldConfirmWakeAll(enabled: true, targets: one))
+        #expect(!WakeSelection.shouldConfirmWakeAll(enabled: false, targets: one))
+        #expect(WakeSelection.wakeAllConfirmationTitle(for: one) == "Wake Office-PC?")
+        #expect(WakeSelection.wakeAllConfirmationDetail(for: one) == "This sends a wake packet.")
+
+        let two = WakeSelection.wakeAllTargets(in: [office, studio, excluded])
+        #expect(two.map(\.name) == ["Office-PC", "Studio-Mac"])
+        #expect(WakeSelection.shouldConfirmWakeAll(enabled: true, targets: two))
+        #expect(!WakeSelection.shouldConfirmWakeAll(enabled: false, targets: two))
+        #expect(WakeSelection.wakeAllConfirmationTitle(for: two) == "Wake 2 computers?")
+        #expect(WakeSelection.wakeAllConfirmationDetail(for: two) == "Office-PC, Studio-Mac")
+
+        let none = WakeSelection.wakeAllTargets(in: [excluded])
+        #expect(none.isEmpty)
+        #expect(!WakeSelection.shouldConfirmWakeAll(enabled: true, targets: none))
+    }
+
+    @Test func askBeforeWakeAllDefaultsOffAndRoundTrips() throws {
+        let json = #"{"host":"bridge.example","user":"wake"}"#
+        let settings = try JSONDecoder().decode(BridgeSettings.self, from: Data(json.utf8))
+        #expect(!settings.confirmWakeAll)
+        #expect(settings.rightClickWakesAll)
+        var turnedOn = settings
+        turnedOn.confirmWakeAll = true
+        let again = try JSONDecoder().decode(BridgeSettings.self, from: JSONEncoder().encode(turnedOn))
+        #expect(again.confirmWakeAll)
+        #expect(again.rightClickWakesAll)
+    }
+
     @Test func alreadyOnlineStaysQuietUnlessAsked() {
         let phase = DevicePhase.online(WakeCopy.alreadyOnline("12:00"))
         var settings = sampleSettings()

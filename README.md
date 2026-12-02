@@ -13,7 +13,7 @@ The iPhone app is installed from [Shrimpweb Repo](https://shrimpweb.com/altstore
 - [Add to AltStore](altstore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 - [Add to SideStore](sidestore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 
-The latest Mac build is on the GitHub releases page. The iPhone app on Shrimpweb Repo is WakeBridge 1.0.6, and that file is also attached to the 1.0.6 GitHub release.
+The latest Mac build is on the GitHub releases page. The iPhone app on Shrimpweb Repo is WakeBridge 1.0.7, and that file is also attached to the 1.0.7 GitHub release.
 
 ## Before the first wake
 

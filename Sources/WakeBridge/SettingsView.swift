@@ -50,7 +50,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.radioGroup)
                 Toggle(isOn: preference(\.confirmWakeAll) { $0.confirmWakeAll = $1 }) {
-                    HelpLabel("Ask before Wake All", help: "Confirms before waking more than one computer.")
+                    HelpLabel("Ask before Wake All", help: "Asks before Wake All, including a single computer and a right-click that wakes every included computer.")
                 }
                 HStack(alignment: .center, spacing: 8) {
                     HelpLabel("Wake Favorite shortcut", help: "Wakes the starred computer, or the first one if none is starred. Click the keys to change them.")

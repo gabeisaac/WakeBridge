@@ -67,6 +67,26 @@ public enum WakeSelection {
         devices.filter(\.includeInWakeAll)
     }
 
+    /// Ask before Wake All asks for every included computer, including a list of one.
+    public static func shouldConfirmWakeAll(enabled: Bool, targets: [Device]) -> Bool {
+        enabled && !targets.isEmpty
+    }
+
+    public static func wakeAllConfirmationTitle(for targets: [Device]) -> String {
+        if targets.count == 1, let name = targets.first?.name, !name.isEmpty {
+            return "Wake \(name)?"
+        }
+        let count = targets.count
+        return "Wake \(count) \(count == 1 ? "computer" : "computers")?"
+    }
+
+    public static func wakeAllConfirmationDetail(for targets: [Device]) -> String {
+        if targets.count <= 1 {
+            return "This sends a wake packet."
+        }
+        return targets.map(\.name).joined(separator: ", ")
+    }
+
     public static func shouldNotify(_ phase: DevicePhase, settings: BridgeSettings) -> Bool {
         let alreadyOnline = phase.detail.hasPrefix("Already online")
         if alreadyOnline { return settings.notifyWhenAlreadyOnline }

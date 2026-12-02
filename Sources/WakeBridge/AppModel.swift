@@ -175,8 +175,12 @@ final class AppModel: ObservableObject {
     func wakeAll() {
         let targets = wakeAllTargets
         guard !targets.isEmpty else { return }
-        if settings.confirmWakeAll, targets.count > 1 {
-            confirmWakeAll(targets)
+        if WakeSelection.shouldConfirmWakeAll(enabled: settings.confirmWakeAll, targets: targets) {
+            StatusItemController.shared.hideMenu()
+            let pending = targets
+            Task { @MainActor in
+                self.confirmWakeAll(pending)
+            }
             return
         }
         for device in targets { wake(device) }
@@ -192,11 +196,12 @@ final class AppModel: ObservableObject {
 
     private func confirmWakeAll(_ targets: [Device]) {
         let alert = NSAlert()
-        alert.messageText = "Wake \(targets.count) computers?"
-        alert.informativeText = targets.map(\.name).joined(separator: ", ")
+        alert.messageText = WakeSelection.wakeAllConfirmationTitle(for: targets)
+        alert.informativeText = WakeSelection.wakeAllConfirmationDetail(for: targets)
         alert.addButton(withTitle: "Wake")
         alert.addButton(withTitle: "Cancel")
         alert.window.appearance = settings.appearance.nsAppearance
+        alert.window.level = .statusBar
         NSApp.activateIgnoringOthers()
         if alert.runModal() == .alertFirstButtonReturn {
             for device in targets { wake(device) }
