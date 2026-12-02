@@ -69,7 +69,15 @@ Copy a build to `/Applications` if you turn on Launch at Login. macOS may ask yo
 
 ## Using it
 
-Click the bolt to open the menu. Right-click wakes every computer included in Wake All, unless Settings says it wakes the favorite. The favorite is the starred computer, or the first one if none is starred. The shortcut starts as Control-Option-W and wakes the favorite from anywhere; Settings can change or clear it. `open wakebridge://wake/Office-PC` does the same for a named computer: the URL stays on this Mac and WakeBridge still sends the packet over SSH. A wake sends three magic packets, one second apart, unless Settings changes the count. macOS notifies you when a wake comes online or fails. A computer that was already on stays quiet unless that notification is turned on. Wake All wakes every included computer, and each one keeps its own status, so several can run together.
+Click the bolt in the menu bar to open the menu.
+
+<img src="Images/menu.png" width="340" alt="The WakeBridge menu">
+
+Open WakeBridge… shows the computers in a window.
+
+<img src="Images/devices.png" width="720" alt="The WakeBridge Devices window">
+
+Right-click wakes every computer included in Wake All, unless Settings says it wakes the favorite. The favorite is the starred computer, or the first one if none is starred. The shortcut starts as Control-Option-W and wakes the favorite from anywhere; Settings can change or clear it. `open wakebridge://wake/Office-PC` does the same for a named computer: the URL stays on this Mac and WakeBridge still sends the packet over SSH. A wake sends three magic packets, one second apart, unless Settings changes the count. macOS notifies you when a wake comes online or fails. A computer that was already on stays quiet unless that notification is turned on. Wake All wakes every included computer, and each one keeps its own status, so several can run together.
 
 Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row. Hold the pointer over it, or click it. Check for Updates looks at the latest GitHub release. A newer Mac build is downloaded, installed, and WakeBridge restarts. The iPhone app is updated from Shrimpweb Repo in AltStore or SideStore.
 
