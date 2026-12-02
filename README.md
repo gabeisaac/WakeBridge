@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="App/Assets.xcassets/AppIcon.appiconset/icon_256.png" width="128" alt="WakeBridge">
+</p>
+
 # WakeBridge
 
 WakeBridge is a macOS menu bar app, with a sideloaded iPhone app of the same name. It asks a Linux machine on your home network (the bridge) to send a Wake-on-LAN packet, then checks whether the computer came online.
