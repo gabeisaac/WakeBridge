@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import WakeBridgeCore
 
@@ -48,6 +49,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
     static let shared = WindowPresenter()
 
     private var window: NSWindow?
+    private var updaterSink: AnyCancellable?
 
     func show(_ section: AppSection, model: AppModel) {
         model.section = section
@@ -91,6 +93,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         window.setContentSize(NSSize(width: 780, height: 700))
         window.minSize = NSSize(width: 680, height: 520)
         window.center()
+        watchForUpdates()
         return window
     }
 
@@ -107,10 +110,47 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
     /// Paints only the system title bar. The tabs and device header stay below it.
     private func installTitlebar(on window: NSWindow) {
         guard let container = titlebarContainer(for: window) else { return }
-        if container.subviews.contains(where: { $0 is TitlebarChrome }) { return }
-        let chrome = TitlebarChrome(frame: container.bounds)
-        chrome.autoresizingMask = [.width, .height]
-        container.addSubview(chrome, positioned: .below, relativeTo: container.subviews.first)
+        if !container.subviews.contains(where: { $0 is TitlebarChrome }) {
+            let chrome = TitlebarChrome(frame: container.bounds)
+            chrome.autoresizingMask = [.width, .height]
+            container.addSubview(chrome, positioned: .below, relativeTo: container.subviews.first)
+        }
+        installUpdateButton(in: container)
+    }
+
+    private func watchForUpdates() {
+        guard updaterSink == nil else { return }
+        updaterSink = MacUpdater.shared.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, let window = self.window else { return }
+                self.installTitlebar(on: window)
+            }
+        }
+    }
+
+    /// The Update button sits on the trailing edge of the title bar, clear of the centered title.
+    /// The title bar is laid out with frames, so the button is too. Constraints there get discarded.
+    private func installUpdateButton(in container: NSView) {
+        let host: ClearHostingView<UpdateOfferButton>
+        if let existing = container.subviews.compactMap({ $0 as? ClearHostingView<UpdateOfferButton> }).first {
+            host = existing
+        } else {
+            host = ClearHostingView(rootView: UpdateOfferButton(placement: .titlebar))
+            host.translatesAutoresizingMaskIntoConstraints = true
+            host.autoresizingMask = [.minXMargin, .minYMargin, .maxYMargin]
+            container.addSubview(host)
+        }
+        host.isHidden = MacUpdater.shared.offer == nil
+        guard !host.isHidden else { return }
+        host.layoutSubtreeIfNeeded()
+        let fitted = host.fittingSize
+        let width = min(max(fitted.width, 1), max(container.bounds.width * 0.45, 1))
+        let height = min(max(fitted.height, 1), max(container.bounds.height - 4, 1))
+        host.setFrameSize(NSSize(width: width, height: height))
+        host.setFrameOrigin(NSPoint(
+            x: container.bounds.width - width - 12,
+            y: (container.bounds.height - height) / 2
+        ))
     }
 
     private func titlebarContainer(for window: NSWindow) -> NSView? {
@@ -124,6 +164,11 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         }
         return close.superview
     }
+}
+
+/// A hosting view with no filled background, so the title-bar gradient shows around the capsule.
+private final class ClearHostingView<Content: View>: NSHostingView<Content> {
+    override var isOpaque: Bool { false }
 }
 
 /// The window's title bar: ShrimpWeb gradient, white title, and a shallow bevel.
@@ -256,6 +301,7 @@ struct AppWindowView: View {
             .padding(.bottom, 4)
             .frame(maxWidth: .infinity)
             .background(sectionBarColor)
+            updateFailure
             switch model.section {
             case .devices:
                 MainWindowView()
@@ -266,6 +312,23 @@ struct AppWindowView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(model.interfaceScheme)
+    }
+
+    @ObservedObject private var updater = MacUpdater.shared
+
+    /// Shown after an install fails. The button on the title bar stays so it can be tried again.
+    @ViewBuilder
+    private var updateFailure: some View {
+        if updater.offer != nil, updater.activity == .idle, !updater.status.isEmpty {
+            Text(updater.status)
+                .font(.callout)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .background(Color.orange.opacity(0.16))
+        }
     }
 
     /// The bar under the title. Dark keeps the current near-black. Light uses a gray so it stays separate from the white page.

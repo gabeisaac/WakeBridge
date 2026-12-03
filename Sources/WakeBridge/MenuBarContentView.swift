@@ -46,28 +46,29 @@ struct MenuBarContentView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 8) {
-            Image(systemName: "bolt.horizontal.circle")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("WakeBridge")
-                    .font(.system(size: 13, weight: .semibold))
-                Text(model.bridgeAddress)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            HStack(spacing: 8) {
+                Image(systemName: "bolt.horizontal.circle")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("WakeBridge")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(model.bridgeAddress)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 8)
+                UpdateOfferButton(placement: .menu)
             }
-            Spacer(minLength: 0)
-        }
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
-        Text(model.menuHint)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 4)
+            Text(model.menuHint)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
         }
     }
 

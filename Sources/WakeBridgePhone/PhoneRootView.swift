@@ -142,7 +142,6 @@ struct PhoneRootView: View {
                     settings
                 }
             }
-            .navigationTitle("WakeBridge")
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
@@ -150,6 +149,13 @@ struct PhoneRootView: View {
                 }
             }
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Image(systemName: "bolt.horizontal.circle")
+                        .font(.system(size: 26, weight: .medium))
+                        .symbolRenderingMode(.monochrome)
+                        .foregroundStyle(ShrimpGradient.fill)
+                        .accessibilityLabel("WakeBridge")
+                }
                 if model.section == 0 {
                     ToolbarItem(placement: .topBarLeading) {
                         if !model.devices.isEmpty {
@@ -351,10 +357,6 @@ struct PhoneRootView: View {
                     SecureField("SSH password", text: $password)
                     Button(connectionTitle) { model.connect(password: password) }
                         .disabled(connectionIsRunning)
-                    if !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
-                        Button("Forget bridge login") { showForgetLogin = true }
-                            .disabled(connectionIsRunning)
-                    }
                     Text("The bridge stays on and wakes the other computers. A password is used once to create a login key and is not saved. If wakeonlan is missing, Connect installs it. Connect over Tailscale, or from the same network.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -375,14 +377,22 @@ struct PhoneRootView: View {
                             .lineLimit(1)
                         Spacer(minLength: 12)
                         Button("Reconnect") { editingBridge = true }
-                        if !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
-                            Button("Forget bridge login") { showForgetLogin = true }
-                                .disabled(connectionIsRunning)
-                        }
                     }
                 }
             } header: {
                 Text("Bridge")
+            } footer: {
+                if !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button("Forget bridge login") { showForgetLogin = true }
+                            .font(.body)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .disabled(connectionIsRunning)
+                        Spacer(minLength: 0)
+                    }
+                }
             }
             Section {
                 Toggle("Ask before Wake All", isOn: preference(\.confirmWakeAll) { $0.confirmWakeAll = $1 })

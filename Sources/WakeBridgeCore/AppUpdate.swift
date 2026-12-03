@@ -15,6 +15,22 @@ public struct AppRelease: Equatable, Sendable {
     }
 }
 
+public enum UpdateCadence {
+    /// A normal check, used while the app stays open.
+    public static let day: TimeInterval = 24 * 60 * 60
+    /// After a check cannot reach GitHub. A later success waits a day again.
+    public static let retryAfterFailure: TimeInterval = 60 * 60
+
+    public static func nextDelay(succeeded: Bool) -> TimeInterval {
+        succeeded ? day : retryAfterFailure
+    }
+
+    public static func isDue(lastCheck: Date?, lastSucceeded: Bool, now: Date) -> Bool {
+        guard let lastCheck else { return true }
+        return now.timeIntervalSince(lastCheck) >= nextDelay(succeeded: lastSucceeded)
+    }
+}
+
 public enum AppUpdate {
     public static let macAssetName = "WakeBridge-mac.zip"
     public static let metadataURL = URL(string: "https://api.github.com/repos/gabeisaac/WakeBridge/releases/latest")!

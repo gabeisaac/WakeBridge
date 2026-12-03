@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var pendingImport: Data?
     @State private var showImportChoice = false
     @State private var transferMessage: String?
-    @StateObject private var updater = MacUpdater()
+    @ObservedObject private var updater = MacUpdater.shared
 
     var body: some View {
         Form {
@@ -81,10 +81,15 @@ struct SettingsView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Button("Check for Updates") { updater.check() }
                             .disabled(updater.isBusy)
-                        HelpMark(text: "Looks on GitHub for a newer Mac release. If one is found, WakeBridge downloads it, installs it, and restarts.")
+                        HelpMark(text: "WakeBridge also checks when it opens, and once a day if it stays open. A newer release puts an Update button on the title bar. This button checks and installs now.")
                     }
                     if !updater.status.isEmpty {
                         Text(updater.status)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let offer = updater.offer {
+                        Text("WakeBridge \(offer.version) is available. Update on the title bar installs it and restarts.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

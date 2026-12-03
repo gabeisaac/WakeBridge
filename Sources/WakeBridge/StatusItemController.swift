@@ -28,6 +28,29 @@ final class StatusItemController: NSObject {
             DispatchQueue.main.async { self?.refreshIcon() }
         }
         applyHotKey()
+        watchForUpdates()
+    }
+
+    private var updaterSink: AnyCancellable?
+
+    private func watchForUpdates() {
+        guard updaterSink == nil else { return }
+        updaterSink = MacUpdater.shared.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.resizeMenuIfNeeded() }
+        }
+    }
+
+    /// Keeps the top of the menu under the status item when the Update button appears.
+    private func resizeMenuIfNeeded() {
+        guard let panel, let host = panel.contentView else { return }
+        host.layoutSubtreeIfNeeded()
+        let height = max(host.fittingSize.height, 80)
+        guard abs(panel.frame.height - height) > 1 else { return }
+        var frame = panel.frame
+        let top = frame.maxY
+        frame.size.height = height
+        frame.origin.y = top - height
+        panel.setFrame(frame, display: true)
     }
 
     @objc private func click(_ sender: NSStatusBarButton) {

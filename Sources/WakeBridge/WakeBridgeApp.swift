@@ -81,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             StatusItemController.shared.install(model: AppRuntime.model)
             WakeNotifier.prepare()
             registerWakeLink()
+            if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+                MacUpdater.shared.startAutomaticChecks()
+            }
             AppRuntime.model.refreshLoginItemStatus()
             if ProcessInfo.processInfo.arguments.contains("--show-settings") {
                 WindowPresenter.shared.show(.settings, model: AppRuntime.model)
@@ -147,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func didWake(_ notification: Notification) {
         Task { @MainActor in
             AppRuntime.model.macDidWake()
+            await MacUpdater.shared.checkIfDue()
         }
     }
 }

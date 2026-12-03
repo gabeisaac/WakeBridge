@@ -13,7 +13,7 @@ The iPhone app is installed from [Shrimpweb Repo](https://shrimpweb.com/altstore
 - [Add to AltStore](altstore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 - [Add to SideStore](sidestore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 
-The latest Mac build is on the GitHub releases page. The iPhone app on Shrimpweb Repo is WakeBridge 1.0.8, and that file is also attached to the 1.0.8 GitHub release.
+The latest Mac build is on the GitHub releases page. The iPhone app on Shrimpweb Repo is WakeBridge 1.0.9, and that file is also attached to the 1.0.9 GitHub release.
 
 ## Before the first wake
 
@@ -33,7 +33,7 @@ Open WakeBridge… shows the computers in a window.
 
 Right-click wakes every computer included in Wake All, unless Settings says it wakes the favorite. The favorite is the starred computer, or the first one if none is starred. The shortcut starts as Control-Option-W and wakes the favorite from anywhere; Settings can change or clear it. `open wakebridge://wake/Office-PC` does the same for a named computer: the URL stays on this Mac and WakeBridge still sends the packet over SSH. A wake sends three magic packets, one second apart, unless Settings changes the count. While a wake is waiting, Wake becomes Stop. Stop ends the wait. A packet that already left may still turn the computer on, and that row is not reported as a failure. macOS notifies you when a wake comes online or fails. A computer that was already on stays quiet unless that notification is turned on. Wake All wakes every included computer, and each one keeps its own status, so several can run together.
 
-Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row. Hold the pointer over it, or click it. Check for Updates looks at the latest GitHub release. A newer Mac build is downloaded, installed, and WakeBridge restarts. The iPhone app is updated from Shrimpweb Repo in AltStore or SideStore.
+Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row. Hold the pointer over it, or click it. WakeBridge checks GitHub when it opens and once a day if it stays open. A newer Mac release puts an Update button on the title bar and at the top of the menu. The button asks first, then downloads, installs, and restarts. Check for Updates does that from Settings without waiting. The iPhone app is updated from Shrimpweb Repo in AltStore or SideStore.
 
 The dot next to a device is:
 

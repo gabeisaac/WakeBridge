@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import SwiftUI
 import WakeBridgeCore
 
 enum MacUpdateError: LocalizedError {
@@ -25,13 +26,28 @@ enum MacUpdateError: LocalizedError {
 
 @MainActor
 final class MacUpdater: ObservableObject {
+    static let shared = MacUpdater()
+
     @Published var status = ""
     @Published private(set) var isBusy = false
+    /// A newer stable Mac release. Nil until a check finds one, and cleared when this copy is current.
+    @Published private(set) var offer: AppRelease?
+    @Published private(set) var activity: Activity = .idle
+
+    enum Activity: Equatable {
+        case idle
+        case checking
+        case installing
+    }
 
     private let session: URLSession
     private let redirectGate: UpdateRedirectGate
+    private var automatic: Task<Void, Never>?
+    private var generation = UUID()
+    private var lastCheck: Date?
+    private var lastSucceeded = false
 
-    init() {
+    private init() {
         let gate = UpdateRedirectGate()
         redirectGate = gate
         let configuration = URLSessionConfiguration.ephemeral
@@ -40,36 +56,121 @@ final class MacUpdater: ObservableObject {
         session = URLSession(configuration: configuration, delegate: gate, delegateQueue: nil)
     }
 
-    func check() {
-        guard !isBusy else { return }
-        isBusy = true
-        status = "Checking…"
-        Task { await run() }
+    /// Checks at launch, then again while the app stays open. A success waits a day. A failed check tries again in an hour.
+    func startAutomaticChecks() {
+        guard automatic == nil else { return }
+        automatic = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.checkIfDue()
+                let wait = self?.remainingWait() ?? UpdateCadence.day
+                try? await Task.sleep(for: .seconds(max(wait, 60)))
+            }
+        }
     }
 
-    private func run() async {
+    /// Used when the Mac wakes. The daily wait does not run while the machine is asleep.
+    func checkIfDue() async {
+        guard automatic != nil else { return }
+        guard UpdateCadence.isDue(lastCheck: lastCheck, lastSucceeded: lastSucceeded, now: Date()) else { return }
+        await checkQuietly()
+    }
+
+    func check() {
+        guard activity != .installing else { return }
+        let token = UUID()
+        generation = token
+        isBusy = true
+        status = "Checking…"
+        Task { await self.perform(token: token, announce: true, installIfNewer: true, pinned: nil) }
+    }
+
+    /// Downloads the release the person just confirmed. A quiet check never reaches this.
+    func install(_ release: AppRelease) {
+        guard activity != .installing else { return }
+        let token = UUID()
+        generation = token
+        isBusy = true
+        Task { await self.perform(token: token, announce: true, installIfNewer: true, pinned: release) }
+    }
+
+    private func checkQuietly() async {
+        guard activity == .idle else { return }
+        let token = UUID()
+        generation = token
+        activity = .checking
+        await perform(token: token, announce: false, installIfNewer: false, pinned: nil)
+    }
+
+    private func remainingWait() -> TimeInterval {
+        guard let lastCheck else { return 0 }
+        return UpdateCadence.nextDelay(succeeded: lastSucceeded) - Date().timeIntervalSince(lastCheck)
+    }
+
+    private func perform(token: UUID, announce: Bool, installIfNewer: Bool, pinned: AppRelease?) async {
+        guard generation == token else { return }
+        activity = pinned == nil ? .checking : .installing
         var willRestart = false
-        defer { if !willRestart { isBusy = false } }
-        do {
-            let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-            let release = try await fetchRelease()
-            guard AppUpdate.isNewer(release.version, than: current) else {
-                status = "WakeBridge \(current) is the current version."
-                return
+        var recorded = false
+        defer {
+            if generation == token, !willRestart {
+                activity = .idle
+                if announce { isBusy = false }
             }
+        }
+        do {
+            let release: AppRelease
+            if let pinned {
+                release = pinned
+            } else {
+                let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+                let fetched = try await fetchRelease()
+                guard generation == token, !Task.isCancelled else { return }
+                lastCheck = Date()
+                lastSucceeded = true
+                recorded = true
+                guard AppUpdate.isNewer(fetched.version, than: current) else {
+                    offer = nil
+                    status = announce ? "WakeBridge \(current) is the current version." : ""
+                    return
+                }
+                offer = fetched
+                if !announce {
+                    status = ""
+                }
+                release = fetched
+            }
+            guard installIfNewer else { return }
+            guard generation == token, !Task.isCancelled else { return }
+            activity = .installing
+            isBusy = true
             status = "Downloading \(release.version)…"
             let zip = try await download(release.assetURL)
+            guard generation == token, !Task.isCancelled else { return }
             status = "Installing \(release.version). WakeBridge will restart."
             try await install(zip: zip, expectedVersion: release.version)
+            guard generation == token else { return }
             willRestart = true
             AppTermination.quit()
-        } catch let error as MacUpdateError {
-            status = error.localizedDescription
-        } catch let error as AppUpdateError {
-            status = error == .noRelease ? MacUpdateError.noMacDownload.localizedDescription : MacUpdateError.unreachable.localizedDescription
         } catch {
-            status = MacUpdateError.unreachable.localizedDescription
+            guard generation == token, !Task.isCancelled else { return }
+            if pinned == nil, !recorded {
+                lastCheck = Date()
+                lastSucceeded = false
+            }
+            if announce {
+                status = Self.message(for: error)
+            }
         }
+    }
+
+    private static func message(for error: Error) -> String {
+        if let error = error as? MacUpdateError {
+            return error.localizedDescription
+        }
+        if let error = error as? AppUpdateError, error == .noRelease {
+            return MacUpdateError.noMacDownload.localizedDescription
+        }
+        return MacUpdateError.unreachable.localizedDescription
     }
 
     private func fetchRelease() async throws -> AppRelease {
@@ -217,5 +318,89 @@ private final class UpdateRedirectGate: NSObject, URLSessionTaskDelegate {
             return nil
         }
         return request
+    }
+}
+
+enum UpdateButtonPlacement {
+    /// White capsule on the gradient title bar.
+    case titlebar
+    /// Compact button at the top of the menu.
+    case menu
+}
+
+struct UpdateOfferButton: View {
+    var placement: UpdateButtonPlacement
+    @ObservedObject private var updater = MacUpdater.shared
+
+    var body: some View {
+        if let offer = updater.offer {
+            VStack(alignment: placement == .menu ? .leading : .trailing, spacing: 2) {
+                button(for: offer)
+                    .disabled(updater.activity == .installing)
+                    .help("Downloads WakeBridge \(offer.version), installs it, and restarts.")
+                    .accessibilityLabel(title(for: offer))
+                if placement == .menu, showsFailure {
+                    Text(updater.status)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func button(for offer: AppRelease) -> some View {
+        if placement == .titlebar {
+            Button(action: UpdatePrompt.confirmAndInstall) {
+                Text(title(for: offer))
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .foregroundStyle(Color(red: 95.0 / 255, green: 63.0 / 255, blue: 120.0 / 255))
+                    .background(Capsule().fill(Color.white.opacity(updater.activity == .installing ? 0.55 : 0.92)))
+            }
+            .buttonStyle(.plain)
+        } else {
+            Button(title(for: offer), action: UpdatePrompt.confirmAndInstall)
+                .controlSize(.small)
+        }
+    }
+
+    private func title(for offer: AppRelease) -> String {
+        updater.activity == .installing ? "Installing…" : "Update to \(offer.version)"
+    }
+
+    private var showsFailure: Bool {
+        updater.activity == .idle && !updater.status.isEmpty
+    }
+}
+
+@MainActor
+enum UpdatePrompt {
+    private static var isPresented = false
+
+    static func confirmAndInstall() {
+        guard !isPresented, MacUpdater.shared.activity != .installing, let release = MacUpdater.shared.offer else { return }
+        isPresented = true
+        let waking = AppRuntime.model.phases.values.contains { $0.isWorking }
+        StatusItemController.shared.hideMenu()
+        Task { @MainActor in
+            defer { isPresented = false }
+            let alert = NSAlert()
+            alert.messageText = "Install WakeBridge \(release.version)?"
+            alert.informativeText = waking
+                ? "WakeBridge downloads it, installs it, and restarts. A wake that is still waiting will stop. A packet that already left may still turn the computer on."
+                : "WakeBridge downloads it, installs it, and restarts."
+            alert.addButton(withTitle: "Install")
+            alert.addButton(withTitle: "Cancel")
+            alert.alertStyle = .informational
+            alert.window.appearance = AppRuntime.model.settings.appearance.nsAppearance
+            alert.window.level = .statusBar
+            NSApp.activateIgnoringOthers()
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            MacUpdater.shared.install(release)
+        }
     }
 }
