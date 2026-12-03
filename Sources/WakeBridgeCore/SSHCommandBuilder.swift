@@ -105,6 +105,12 @@ public enum CommandBuilder {
 
     /// One password login that appends a validated public key to the bridge's `authorized_keys`.
     /// The password itself is not part of this command.
+    /// Removes one validated public key. The command uses the saved key login, not a password.
+    public static func removeAuthorizedKey(settings: BridgeSettings, publicKeyLine: String) throws -> SSHCommand {
+        guard KeyMaterial.isInstallablePublicKey(publicKeyLine) else { throw InputError.publicKey }
+        return try remote(settings, KeyMaterial.removeAuthorizedKeyCommand(publicKeyLine: publicKeyLine))
+    }
+
     public static func installAuthorizedKey(settings: BridgeSettings, publicKeyLine: String) throws -> SSHCommand {
         guard KeyMaterial.isInstallablePublicKey(publicKeyLine) else { throw InputError.publicKey }
         let host = Validation.trimmed(settings.host)

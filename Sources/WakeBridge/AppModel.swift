@@ -144,6 +144,12 @@ final class AppModel: ObservableObject {
         begin(.wake, device: device)
     }
 
+    func stop(_ id: UUID) {
+        operations[id]?.task.cancel()
+        operations[id] = nil
+        phases[id] = .stopped
+    }
+
     func setFavorite(_ id: UUID) {
         settings.favoriteDeviceID = id
         persist()
@@ -430,6 +436,35 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func forgetBridgeLogin() {
+        let path = Validation.trimmed(settings.sshKeyPath)
+        guard !path.isEmpty else { return }
+        guard bridgeSettingsAreValid else {
+            connectionTest = .failure(Validation.settingsMessage(settings) ?? InputError.host.description)
+            return
+        }
+        connectionTest = .running
+        let settings = settings
+        let directory = store.fileURL.deletingLastPathComponent()
+        Task { [weak self] in
+            guard let self else { return }
+            guard let line = self.publicKeyLine(at: path) else {
+                self.connectionTest = .failure("Couldn't read the SSH key, so the bridge login was left in place.")
+                return
+            }
+            let report = await self.engine.removeLoginKey(settings: settings, publicKeyLine: line)
+            guard report.succeeded else {
+                self.connectionTest = .failure(report.message)
+                return
+            }
+            if InstalledKey.isManaged(path: path, in: directory) {
+                InstalledKey.removeManagedFiles(atPrivateKeyPath: path)
+            }
+            self.updatePreferences { $0.sshKeyPath = "" }
+            self.connectionTest = .success(report.message)
+        }
+    }
+
     func testConnection() {
         guard bridgeSettingsAreValid else {
             connectionTest = .failure(Validation.settingsMessage(settings) ?? InputError.host.description)
@@ -442,6 +477,29 @@ final class AppModel: ObservableObject {
             guard let self, let report else { return }
             self.connectionTest = report.succeeded ? .success(report.message) : .failure(report.message)
         }
+    }
+
+    private func publicKeyLine(at path: String) -> String? {
+        if let line = InstalledKey.publicKeyLine(besidePrivateKey: path) {
+            return line
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
+        process.arguments = ["-y", "-f", path]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            return nil
+        }
+        guard process.terminationStatus == 0 else { return nil }
+        let line = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return KeyMaterial.isInstallablePublicKey(line) ? line : nil
     }
 
     private func begin(_ kind: Kind, device: Device) {

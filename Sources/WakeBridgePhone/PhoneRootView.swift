@@ -111,6 +111,8 @@ struct PhoneRootView: View {
     @State private var showImporter = false
     @State private var pendingImport: Data?
     @State private var showImportChoice = false
+    @State private var pendingDelete: Device?
+    @State private var showForgetLogin = false
 
     /// The bar under the title. Dark keeps the near-black used on the Mac. Light uses a gray so it stays separate from the white page.
     private var sectionBarColor: Color {
@@ -151,6 +153,11 @@ struct PhoneRootView: View {
                 if model.section == 0 {
                     ToolbarItem(placement: .topBarLeading) {
                         if !model.devices.isEmpty {
+                            Button("Refresh") { model.refreshQuietly() }
+                        }
+                    }
+                    ToolbarItem(placement: .topBarLeading) {
+                        if !model.devices.isEmpty {
                             Button("Wake All") { model.wakeAll() }
                         }
                     }
@@ -161,7 +168,12 @@ struct PhoneRootView: View {
             }
             .sheet(item: $editor) { editor in
                 NavigationStack {
-                    PhoneDeviceForm(device: editor.device) { device in
+                    PhoneDeviceForm(device: editor.device, onDelete: {
+                        if let device = editor.device {
+                            model.removeDevice(device.id)
+                        }
+                        self.editor = nil
+                    }) { device in
                         if editor.device == nil {
                             model.addDevice(device)
                         } else {
@@ -182,6 +194,27 @@ struct PhoneRootView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(WakeSelection.wakeAllConfirmationDetail(for: model.wakeAllTargets))
+        }
+        .confirmationDialog(
+            "Remove \(pendingDelete?.name ?? "this computer")?",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive) {
+                if let pendingDelete {
+                    model.removeDevice(pendingDelete.id)
+                }
+                pendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text("Removes it from WakeBridge. The computer is left as it is.")
+        }
+        .confirmationDialog("Remove the login key from the bridge?", isPresented: $showForgetLogin, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { model.forgetBridgeLogin() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("WakeBridge signs in with it one last time to delete it. A key you chose yourself stays on this iPhone.")
         }
         .confirmationDialog("Import computers?", isPresented: $showImportChoice, titleVisibility: .visible) {
             Button("Replace the list") { applyImport(.replace) }
@@ -231,7 +264,7 @@ struct PhoneRootView: View {
                     .swipeActions {
                         Button("Edit") { editor = Editor(device: device) }
                             .tint(.indigo)
-                        Button("Delete", role: .destructive) { model.removeDevice(device.id) }
+                        Button("Delete", role: .destructive) { pendingDelete = device }
                     }
             }
         }
@@ -279,10 +312,15 @@ struct PhoneRootView: View {
                 Button("Open") { model.openOffered() }
                     .buttonStyle(.bordered)
             }
-            Button("Wake") { model.wake(device) }
+            Button(phase.isWorking ? "Stop" : "Wake") {
+                if phase.isWorking {
+                    model.stop(device.id)
+                } else {
+                    model.wake(device)
+                }
+            }
                 .buttonStyle(.borderedProminent)
-                .tint(.orange)
-                .disabled(phase.isWorking)
+                .tint(phase.isWorking ? .gray : .orange)
         }
         .padding(.vertical, 4)
     }
@@ -313,6 +351,10 @@ struct PhoneRootView: View {
                     SecureField("SSH password", text: $password)
                     Button(connectionTitle) { model.connect(password: password) }
                         .disabled(connectionIsRunning)
+                    if !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
+                        Button("Forget bridge login") { showForgetLogin = true }
+                            .disabled(connectionIsRunning)
+                    }
                     Text("The bridge stays on and wakes the other computers. A password is used once to create a login key and is not saved. If wakeonlan is missing, Connect installs it. Connect over Tailscale, or from the same network.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -333,6 +375,10 @@ struct PhoneRootView: View {
                             .lineLimit(1)
                         Spacer(minLength: 12)
                         Button("Reconnect") { editingBridge = true }
+                        if !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
+                            Button("Forget bridge login") { showForgetLogin = true }
+                                .disabled(connectionIsRunning)
+                        }
                     }
                 }
             } header: {
@@ -391,7 +437,7 @@ struct PhoneRootView: View {
             } footer: {
                 Text("The login key stays on this iPhone. A file that contains a private key is refused.")
             }
-            if showsBridgeForm, let text = connectionText {
+            if let text = connectionText {
                 Section {
                     Text(text)
                         .foregroundStyle(connectionIsFailure ? .red : .primary)
@@ -529,12 +575,14 @@ private struct PhoneDeviceForm: View {
     @State private var onlinePort: Int
     @State private var openWhenOnline: String
     @State private var showErrors = false
+    @State private var showDeleteConfirm = false
 
     private let deviceID: UUID
     private let isNew: Bool
     private let onSave: (Device) -> Void
+    private let onDelete: () -> Void
 
-    init(device: Device?, onSave: @escaping (Device) -> Void) {
+    init(device: Device?, onDelete: @escaping () -> Void = {}, onSave: @escaping (Device) -> Void) {
         let draft = device.map(DeviceDraft.init) ?? DeviceDraft()
         _name = State(initialValue: draft.name)
         _macAddress = State(initialValue: draft.macAddress)
@@ -549,6 +597,7 @@ private struct PhoneDeviceForm: View {
         deviceID = device?.id ?? UUID()
         isNew = device == nil
         self.onSave = onSave
+        self.onDelete = onDelete
     }
 
     var body: some View {
@@ -593,7 +642,7 @@ private struct PhoneDeviceForm: View {
                 Toggle("Lock broadcast address", isOn: $lockBroadcast)
                 Toggle("Include in Wake All", isOn: $includeInWakeAll)
             } footer: {
-                Text("The first wake can update the broadcast address unless it is locked. Wake All skips this computer when Include in Wake All is off.")
+                Text("The first wake fills in 192.168.0.255 from the bridge. An address you change is kept. Lock keeps an address even when it is still the default. Wake All skips this computer when Include in Wake All is off.")
             }
             Section {
                 Stepper(value: $timeoutSeconds, in: Validation.minimumTimeout...Validation.maximumTimeout) {
@@ -609,6 +658,17 @@ private struct PhoneDeviceForm: View {
             } footer: {
                 Text("Optional. After a wake finds it newly online, an Open button appears. A status check does not.")
             }
+            if !isNew {
+                Section {
+                    Button("Delete", role: .destructive) { showDeleteConfirm = true }
+                }
+            }
+        }
+        .confirmationDialog("Remove \(name.isEmpty ? "this computer" : name)?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { onDelete() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removes it from WakeBridge. The computer is left as it is.")
         }
         .navigationTitle(isNew ? "Add Device" : "Edit Device")
         .navigationBarTitleDisplayMode(.inline)
@@ -677,6 +737,8 @@ private struct PhoneStatus: View {
             return Color(uiColor: .systemGreen)
         case .failed:
             return Color(uiColor: .systemRed)
+        case .stopped:
+            return Color(uiColor: .systemGray)
         }
     }
 }

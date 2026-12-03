@@ -5,6 +5,7 @@ public enum DevicePhase: Equatable, Sendable {
     case working(String)
     case online(String)
     case failed(String)
+    case stopped
 
     public var detail: String {
         switch self {
@@ -12,6 +13,8 @@ public enum DevicePhase: Equatable, Sendable {
             return "Not checked"
         case .working(let message), .online(let message), .failed(let message):
             return message
+        case .stopped:
+            return WakeCopy.stopped
         }
     }
 
@@ -40,6 +43,8 @@ public enum DevicePhase: Equatable, Sendable {
             return "Online"
         case .failed:
             return "Failed"
+        case .stopped:
+            return "Stopped"
         }
     }
 }
@@ -48,6 +53,7 @@ public enum WakeCopy {
     public static let checking = "Checking…"
     public static let sending = "Sending wake…"
     public static let couldNotRunSSH = "Could not run ssh"
+    public static let stopped = "Stopped. A wake packet may already have been sent."
     public static let wakeOnLanMissing = "wakeonlan is not installed on the bridge"
 
     public static func waiting(_ name: String) -> String {

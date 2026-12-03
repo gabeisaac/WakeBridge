@@ -7,6 +7,20 @@ public enum KeyMaterial {
     }
 
     /// Remote shell command. `publicKeyLine` must already pass `isInstallablePublicKey`.
+    public static func removeAuthorizedKeyCommand(publicKeyLine: String) -> String {
+        """
+        file="$HOME/.ssh/authorized_keys"; \
+        if [ -f "$file" ]; then \
+          tmp=$(mktemp) || exit 1; \
+          grep -vxF '\(publicKeyLine)' "$file" > "$tmp"; \
+          status=$?; \
+          if [ "$status" -gt 1 ]; then rm -f "$tmp"; exit "$status"; fi; \
+          mv "$tmp" "$file" && chmod 600 "$file"; \
+        fi
+        """
+    }
+
+    /// Remote shell command. `publicKeyLine` must already pass `isInstallablePublicKey`.
     public static func authorizedKeysCommand(publicKeyLine: String) -> String {
         """
         umask 077; mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh" && touch "$HOME/.ssh/authorized_keys" && chmod 600 "$HOME/.ssh/authorized_keys" && grep -qxF '\(publicKeyLine)' "$HOME/.ssh/authorized_keys" || printf '%s\n' '\(publicKeyLine)' >> "$HOME/.ssh/authorized_keys"
@@ -40,6 +54,29 @@ public enum KeyLoginError: Error, Equatable, CustomStringConvertible {
 }
 
 /// A passphrase-free key that belongs to WakeBridge, created on demand.
+public enum InstalledKey {
+    public static func publicKeyLine(besidePrivateKey path: String) -> String? {
+        let pub = URL(fileURLWithPath: path).appendingPathExtension("pub")
+        guard let text = try? String(contentsOf: pub, encoding: .utf8) else { return nil }
+        guard let line = text.split(whereSeparator: \.isNewline).first.map(String.init),
+              KeyMaterial.isInstallablePublicKey(line) else {
+            return nil
+        }
+        return line
+    }
+
+    public static func isManaged(path: String, in directory: URL) -> Bool {
+        let managed = directory.appendingPathComponent(ManagedKey.fileName).standardizedFileURL.path
+        return URL(fileURLWithPath: path).standardizedFileURL.path == managed
+    }
+
+    public static func removeManagedFiles(atPrivateKeyPath path: String) {
+        let privateURL = URL(fileURLWithPath: path)
+        try? FileManager.default.removeItem(at: privateURL)
+        try? FileManager.default.removeItem(at: privateURL.appendingPathExtension("pub"))
+    }
+}
+
 public enum ManagedKey {
     public static let fileName = "id_ed25519"
 

@@ -167,7 +167,13 @@ struct MainWindowView: View {
                     phase: model.phase(for: device.id),
                     isFavorite: model.favoriteDevice?.id == device.id,
                     onFavorite: { model.setFavorite(device.id) },
-                    onWake: { model.wake(device) },
+                    onWake: {
+                        if model.phase(for: device.id).isWorking {
+                            model.stop(device.id)
+                        } else {
+                            model.wake(device)
+                        }
+                    },
                     onEdit: { editor = .edit(device) },
                     onDelete: { pendingDelete = device }
                 )
@@ -176,7 +182,13 @@ struct MainWindowView: View {
                     Button(model.favoriteDevice?.id == device.id ? "Favorite" : "Set as Favorite") {
                         model.setFavorite(device.id)
                     }
-                    Button("Wake") { model.wake(device) }
+                    Button(model.phase(for: device.id).isWorking ? "Stop" : "Wake") {
+                        if model.phase(for: device.id).isWorking {
+                            model.stop(device.id)
+                        } else {
+                            model.wake(device)
+                        }
+                    }
                     Button("Edit") { editor = .edit(device) }
                     Divider()
                     Button("Remove", role: .destructive) { pendingDelete = device }
@@ -228,8 +240,10 @@ private struct DeviceListRow: View {
                     .foregroundStyle(detailColor)
             }
             Spacer(minLength: 12)
-            Button("Wake", action: onWake)
-                .help("Wakes this computer, then waits until it answers.")
+            Button(phase.isWorking ? "Stop" : "Wake", action: onWake)
+                .help(phase.isWorking
+                      ? "Stops waiting. A wake packet may already have been sent."
+                      : "Wakes this computer, then waits until it answers.")
             Button("Edit", action: onEdit)
             Button(role: .destructive, action: onDelete) {
                 Image(systemName: "trash")

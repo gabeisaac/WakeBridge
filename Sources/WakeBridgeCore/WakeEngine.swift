@@ -69,6 +69,7 @@ public final class WakeEngine: @unchecked Sendable {
 
         let interfaces = await interfaceListing(settings: settings)
         if !device.lockBroadcast,
+           device.broadcastAddress == Device.defaultBroadcast,
            let broadcast = LAN.matching(interfaces, deviceIP: device.ipAddress)?.broadcast,
            broadcast != device.broadcastAddress {
             device.broadcastAddress = broadcast
@@ -159,6 +160,34 @@ public final class WakeEngine: @unchecked Sendable {
             return ConnectionReport(succeeded: false, message: WakeCopy.couldNotRunSSH)
         }
         return await testConnection(settings: settings)
+    }
+
+    /// Signs in with the saved key, removes that public key from the bridge, then forgets the host identity.
+    public func removeLoginKey(settings: BridgeSettings, publicKeyLine: String) async -> ConnectionReport {
+        if let message = Validation.settingsMessage(settings) {
+            return ConnectionReport(succeeded: false, message: message)
+        }
+        do {
+            let command = try CommandBuilder.removeAuthorizedKey(settings: settings, publicKeyLine: publicKeyLine)
+            let result = try await ssh.run(command)
+            guard result.exitCode == 0 else {
+                return ConnectionReport(
+                    succeeded: false,
+                    message: explained("WakeBridge could not remove the login key from the bridge.", result, settings)
+                )
+            }
+        } catch let error as InputError {
+            return ConnectionReport(succeeded: false, message: error.description)
+        } catch {
+            return ConnectionReport(succeeded: false, message: WakeCopy.couldNotRunSSH)
+        }
+        do {
+            let command = try CommandBuilder.forgetKnownHost(settings: settings)
+            _ = try await ssh.run(command)
+        } catch {
+            return ConnectionReport(succeeded: false, message: WakeCopy.couldNotRunSSH)
+        }
+        return ConnectionReport(succeeded: true, message: "The login key was removed from the bridge.")
     }
 
     /// Signs in once with a password, installs `publicKeyLine`, and does not retain the password.

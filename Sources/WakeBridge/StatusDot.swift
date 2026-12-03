@@ -30,6 +30,8 @@ struct StatusDot: View {
             return Color(nsColor: .systemGreen)
         case .failed:
             return Color(nsColor: .systemRed)
+        case .stopped:
+            return Color(nsColor: .systemGray)
         }
     }
 }

@@ -170,10 +170,10 @@ struct DeviceEditorView: View {
                 error: visible(draft.broadcastError),
                 prompt: Device.defaultBroadcast,
                 monospaced: true,
-                caption: "Where the wake packet goes. The first wake can replace this with the bridge's broadcast address."
+                caption: "Where the wake packet goes. The first wake fills in 192.168.0.255 from the bridge. An address you change is kept."
             )
             Toggle(isOn: $draft.lockBroadcast) {
-                HelpLabel("Lock broadcast address", help: "A wake will not replace this address.")
+                HelpLabel("Lock broadcast address", help: "A wake will not replace this address, including when it is still 192.168.0.255.")
             }
             Toggle(isOn: $draft.includeInWakeAll) {
                 HelpLabel("Include in Wake All", help: "Wake All skips this computer when this is off. Its Wake button still works.")

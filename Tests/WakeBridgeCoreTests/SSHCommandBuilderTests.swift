@@ -209,6 +209,22 @@ struct SSHCommandBuilderTests {
             )
         }
     }
+
+    @Test func removeCommandDeletesOnlyTheValidatedKey() throws {
+        var settings = sampleSettings()
+        settings.sshKeyPath = "/tmp/WakeBridge/id_ed25519"
+        let command = try CommandBuilder.removeAuthorizedKey(settings: settings, publicKeyLine: samplePublicKey)
+        #expect(command.arguments.contains("BatchMode=yes"))
+        #expect(command.arguments.contains(settings.sshKeyPath))
+        #expect(command.remoteCommand.contains("grep -vxF '\(samplePublicKey)'"))
+        #expect(!command.remoteCommand.contains("one-time-secret"))
+        #expect(throws: InputError.publicKey) {
+            try CommandBuilder.removeAuthorizedKey(
+                settings: settings,
+                publicKeyLine: "ssh-ed25519 AAAA' wakebridge"
+            )
+        }
+    }
 }
 
 private let samplePublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA wakebridge"

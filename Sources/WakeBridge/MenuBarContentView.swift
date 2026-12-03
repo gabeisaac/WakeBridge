@@ -90,10 +90,16 @@ struct MenuBarContentView: View {
                                 subtitle: phase.detail,
                                 phase: phase
                             ) {
-                                model.wake(device)
+                                if phase.isWorking {
+                                    model.stop(device.id)
+                                } else {
+                                    model.wake(device)
+                                }
                             }
-                            .help("\(device.ipAddress) · \(device.macAddress)")
-                            .accessibilityHint("Wakes this device")
+                            .help(phase.isWorking
+                                  ? "Stops waiting. A wake packet may already have been sent."
+                                  : "\(device.ipAddress) · \(device.macAddress)")
+                            .accessibilityHint(phase.isWorking ? "Stops waiting" : "Wakes this device")
                         }
                     }
                     .padding(.horizontal, 4)

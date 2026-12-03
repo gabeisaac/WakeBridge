@@ -99,6 +99,12 @@ final class PhoneModel: ObservableObject {
         begin(.wake, device: device)
     }
 
+    func stop(_ id: UUID) {
+        operations[id]?.task.cancel()
+        operations[id] = nil
+        phases[id] = .stopped
+    }
+
     func setFavorite(_ id: UUID) {
         settings.favoriteDeviceID = id
         persist()
@@ -211,6 +217,35 @@ final class PhoneModel: ObservableObject {
         }
     }
 
+    func forgetBridgeLogin() {
+        let path = Validation.trimmed(settings.sshKeyPath)
+        guard !path.isEmpty else { return }
+        guard let message = Validation.settingsMessage(settings) else {
+            connection = .running
+            let settings = settings
+            let directory = store.fileURL.deletingLastPathComponent()
+            Task { [weak self] in
+                guard let self else { return }
+                guard let line = self.publicKeyLine(at: path) else {
+                    self.connection = .failure("Couldn't read the SSH key, so the bridge login was left in place.")
+                    return
+                }
+                let report = await self.engine.removeLoginKey(settings: settings, publicKeyLine: line)
+                guard report.succeeded else {
+                    self.connection = .failure(self.wording(report.message))
+                    return
+                }
+                if InstalledKey.isManaged(path: path, in: directory) {
+                    InstalledKey.removeManagedFiles(atPrivateKeyPath: path)
+                }
+                self.updatePreferences { $0.sshKeyPath = "" }
+                self.connection = .success(self.wording(report.message))
+            }
+            return
+        }
+        connection = .failure(message)
+    }
+
     func trust(replaceExisting: Bool) {
         guard let message = Validation.settingsMessage(settings) else {
             connection = .running
@@ -271,6 +306,18 @@ final class PhoneModel: ObservableObject {
             return
         }
         connection = .failure(message)
+    }
+
+    private func publicKeyLine(at path: String) -> String? {
+        if let line = InstalledKey.publicKeyLine(besidePrivateKey: path) {
+            return line
+        }
+        guard let pem = try? String(contentsOfFile: path, encoding: .utf8),
+              let key = try? Ed25519OpenSSH.privateKey(fromPEM: pem) else {
+            return nil
+        }
+        let line = Ed25519OpenSSH.publicKeyLine(key)
+        return KeyMaterial.isInstallablePublicKey(line) ? line : nil
     }
 
     private func loadOrCreateKey() throws -> (privateKeyPath: String, publicKeyLine: String) {

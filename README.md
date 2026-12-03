@@ -13,7 +13,7 @@ The iPhone app is installed from [Shrimpweb Repo](https://shrimpweb.com/altstore
 - [Add to AltStore](altstore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 - [Add to SideStore](sidestore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 
-The latest Mac build is on the GitHub releases page. The iPhone app on Shrimpweb Repo is WakeBridge 1.0.7, and that file is also attached to the 1.0.7 GitHub release.
+The latest Mac build is on the GitHub releases page. The iPhone app on Shrimpweb Repo is WakeBridge 1.0.8, and that file is also attached to the 1.0.8 GitHub release.
 
 ## Before the first wake
 
@@ -31,7 +31,7 @@ Open WakeBridge… shows the computers in a window.
 
 <img src="Images/devices.png" width="720" alt="The WakeBridge Devices window">
 
-Right-click wakes every computer included in Wake All, unless Settings says it wakes the favorite. The favorite is the starred computer, or the first one if none is starred. The shortcut starts as Control-Option-W and wakes the favorite from anywhere; Settings can change or clear it. `open wakebridge://wake/Office-PC` does the same for a named computer: the URL stays on this Mac and WakeBridge still sends the packet over SSH. A wake sends three magic packets, one second apart, unless Settings changes the count. macOS notifies you when a wake comes online or fails. A computer that was already on stays quiet unless that notification is turned on. Wake All wakes every included computer, and each one keeps its own status, so several can run together.
+Right-click wakes every computer included in Wake All, unless Settings says it wakes the favorite. The favorite is the starred computer, or the first one if none is starred. The shortcut starts as Control-Option-W and wakes the favorite from anywhere; Settings can change or clear it. `open wakebridge://wake/Office-PC` does the same for a named computer: the URL stays on this Mac and WakeBridge still sends the packet over SSH. A wake sends three magic packets, one second apart, unless Settings changes the count. While a wake is waiting, Wake becomes Stop. Stop ends the wait. A packet that already left may still turn the computer on, and that row is not reported as a failure. macOS notifies you when a wake comes online or fails. A computer that was already on stays quiet unless that notification is turned on. Wake All wakes every included computer, and each one keeps its own status, so several can run together.
 
 Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row. Hold the pointer over it, or click it. Check for Updates looks at the latest GitHub release. A newer Mac build is downloaded, installed, and WakeBridge restarts. The iPhone app is updated from Shrimpweb Repo in AltStore or SideStore.
 
@@ -46,7 +46,7 @@ Opening the menu does not contact the bridge. Turn on “Check devices when the 
 
 Open WakeBridge… opens one window. Devices and Settings are tabs in that window: the device list is where you add, edit, remove, drag to reorder, and wake. WakeBridge is a menu bar app. Closing the window, or quitting its Dock icon, removes the icon and leaves the menu bar item running. That is part of the app, so it holds on any Mac, including ones where another utility quits apps after their last window closes. Quit in the WakeBridge menu is what actually quits.
 
-The first SSH connection has to trust the bridge host key. Settings has Trust host key, which saves a new key, and Replace saved host key, which drops the old one and saves the current one. Ordinary wakes still refuse a key this Mac has not accepted.
+The first SSH connection has to trust the bridge host key. Settings has Trust host key, which saves a new key, and Replace saved host key, which drops the old one and saves the current one. Ordinary wakes still refuse a key this Mac has not accepted. Forget bridge login signs in once more, removes WakeBridge’s public key from that account, and clears the saved login. A key you chose yourself stays on this Mac.
 
 The first launch starts with no devices and an empty bridge. Devices and settings live in:
 
@@ -96,7 +96,7 @@ The iPhone has to be on Tailscale, or on the same network as the bridge, before 
 
 To build it yourself, open the project, choose the WakeBridgePhone scheme, and plug in the iPhone. Under Signing & Capabilities, set the team to your Apple ID and switch the phone target to Automatically manage signing. Run. A free Apple ID install lasts about a week, then you run it from Xcode again. Nothing here is an App Store build.
 
-The phone’s list is separate from the Mac’s. Add the computer again on the phone. Host, user, and Connect are on the Settings tab. Appearance is at the top of Settings.
+The phone’s list is separate from the Mac’s. Add the computer again on the phone. Host, user, and Connect are on the Settings tab. Appearance is at the top of Settings. Refresh checks the computers and does not wake them. Deleting a computer asks first, from the edit screen or from a swipe. Forget bridge login removes the key WakeBridge installed on that bridge. A key you chose yourself stays on the phone.
 
 Test connection runs `echo ok` on the bridge and then `command -v wakeonlan`.
 
@@ -108,7 +108,7 @@ A wake does this, on a background process, one device at a time but with other d
 
 1. Mark the row working.
 2. Ask the bridge whether the computer answers ping, remote desktop, or SSH. A reply means it is already online.
-3. Read the bridge's IPv4 addresses and, when one of them covers the device, use that broadcast.
+3. Read the bridge's IPv4 addresses. If the saved broadcast is still `192.168.0.255` and it is not locked, and one of those addresses covers the device, use that broadcast. An address you changed is left alone.
 4. Send three `wakeonlan` packets, one second apart.
 5. Check again every 3 seconds until it answers or the device timeout (90 seconds unless you change it) runs out. A timeout says whether the bridge is on a different subnet.
 

@@ -21,6 +21,7 @@ struct SettingsView: View {
                 } else {
                     connectedRow
                 }
+                connectionResult
             } header: {
                 Text("Bridge")
             }
@@ -175,6 +176,10 @@ struct SettingsView: View {
                 editingBridge = true
             }
             .help("Sign in again, or switch to a different bridge.")
+            if !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
+                Button("Forget bridge login") { confirmForgetLogin() }
+                    .disabled(busy)
+            }
         }
     }
 
@@ -216,7 +221,10 @@ struct SettingsView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-        connectionResult
+        if !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
+            Button("Forget bridge login") { confirmForgetLogin() }
+                .disabled(busy)
+        }
         DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
             LabeledContent("SSH key") {
                 HStack(spacing: 8) {
@@ -353,6 +361,18 @@ struct SettingsView: View {
             get: { read(model.settings) },
             set: { value in model.updatePreferences { write(&$0, value) } }
         )
+    }
+
+    private func confirmForgetLogin() {
+        let alert = NSAlert()
+        alert.messageText = "Remove the login key from the bridge?"
+        alert.informativeText = "WakeBridge signs in with it one last time to delete it. A key you chose yourself stays on this Mac."
+        alert.addButton(withTitle: "Remove")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.appearance = model.settings.appearance.nsAppearance
+        NSApp.activateIgnoringOthers()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.forgetBridgeLogin()
     }
 
     private func exportList() {

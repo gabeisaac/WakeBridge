@@ -385,16 +385,59 @@ struct WakeEngineTests {
         #expect(calls.count == 2)
     }
 
-    @Test func discoveredBroadcastReplacesTheSavedOne() async {
+    @Test func discoveredBroadcastReplacesTheDefaultOnly() async {
         let listing = "2: eth0    inet 192.168.0.10/24 brd 192.168.0.200 scope global eth0\n"
         let ssh = MockSSH([offlinePing(), bridgeAddresses(listing), wakeSent(), onlinePing()])
-        var device = sampleDevice()
-        device.broadcastAddress = "10.0.0.255"
-        let phases = await collectWake(engine: engine(ssh: ssh, clock: ManualClock(fixed)), device: device)
+        let phases = await collectWake(engine: engine(ssh: ssh, clock: ManualClock(fixed)), device: sampleDevice())
         let calls = await ssh.recordedCalls()
         #expect(phases.last?.isOnline == true)
         #expect(calls[2].remoteCommand.contains("wakeonlan -i 192.168.0.200 00:11:22:33:44:55"))
-        #expect(!calls[2].remoteCommand.contains("10.0.0.255"))
+
+        let custom = MockSSH([offlinePing(), bridgeAddresses(listing), wakeSent(), onlinePing()])
+        var changed = sampleDevice()
+        changed.broadcastAddress = "10.0.0.255"
+        _ = await collectWake(engine: engine(ssh: custom, clock: ManualClock(fixed)), device: changed)
+        let customCalls = await custom.recordedCalls()
+        #expect(customCalls[2].remoteCommand.contains("wakeonlan -i 10.0.0.255 00:11:22:33:44:55"))
+        #expect(!customCalls[2].remoteCommand.contains("192.168.0.200"))
+
+        let lockedSSH = MockSSH([offlinePing(), bridgeAddresses(listing), wakeSent(), onlinePing()])
+        var locked = sampleDevice()
+        locked.lockBroadcast = true
+        _ = await collectWake(engine: engine(ssh: lockedSSH, clock: ManualClock(fixed)), device: locked)
+        let lockedCalls = await lockedSSH.recordedCalls()
+        #expect(lockedCalls[2].remoteCommand.contains("wakeonlan -i 192.168.0.255 00:11:22:33:44:55"))
+    }
+
+    @Test func removeLoginKeyRemovesThePublicKeyThenForgetsTheHost() async {
+        let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA wakebridge"
+        var settings = sampleSettings()
+        settings.sshKeyPath = "/tmp/WakeBridge/id_ed25519"
+        let ssh = MockSSH([
+            SSHResult(exitCode: 0, stdout: "", stderr: ""),
+            SSHResult(exitCode: 0, stdout: "", stderr: "")
+        ])
+        let report = await engine(ssh: ssh, clock: ManualClock(fixed)).removeLoginKey(
+            settings: settings,
+            publicKeyLine: key
+        )
+        let calls = await ssh.recordedCalls()
+        #expect(report.succeeded)
+        #expect(report.message == "The login key was removed from the bridge.")
+        #expect(calls[0].remoteCommand.contains("grep -vxF '\(key)'"))
+        #expect(calls[0].arguments.contains(settings.sshKeyPath))
+        #expect(calls[1].launchPath.hasSuffix("ssh-keygen"))
+        #expect(calls[1].arguments.contains("-R"))
+
+        let refused = MockSSH([
+            SSHResult(exitCode: 255, stdout: "", stderr: "Permission denied (publickey).\n")
+        ])
+        let failure = await engine(ssh: refused, clock: ManualClock(fixed)).removeLoginKey(
+            settings: settings,
+            publicKeyLine: key
+        )
+        #expect(!failure.succeeded)
+        #expect(await refused.recordedCalls().count == 1)
     }
 
     @Test func timeoutNamesADifferentSubnet() async {
