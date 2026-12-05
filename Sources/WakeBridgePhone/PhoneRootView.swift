@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 enum PhoneOnlineKind: String, CaseIterable, Equatable {
@@ -115,6 +116,40 @@ struct PhoneRootView: View {
     @State private var showForgetLogin = false
 
     /// The bar under the title. Dark keeps the near-black used on the Mac. Light uses a gray so it stays separate from the white page.
+    private var brandBar: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "bolt.horizontal.circle")
+                .font(.system(size: 16, weight: .medium))
+            Text("WakeBridge")
+                .font(.system(size: 16, weight: .semibold))
+                .italic()
+            Spacer(minLength: 8)
+            if model.section == 0 {
+                if !model.devices.isEmpty {
+                    Button("Refresh") { model.refreshQuietly() }
+                    Button("Wake All") { model.wakeAll() }
+                }
+                Button("Add") { editor = Editor(device: nil) }
+            }
+        }
+        .font(.body.weight(.semibold))
+        .lineLimit(1)
+        .foregroundStyle(.white)
+        .tint(.white)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .accessibilityElement(children: .contain)
+        .background {
+            ZStack {
+                ShrimpGradient.fill
+                TopGradientFill()
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+        .background(PhoneStatusBarStyle())
+    }
+
     private var sectionBarColor: Color {
         if model.interfaceScheme == .dark {
             return Color(red: 30.0 / 255, green: 30.0 / 255, blue: 30.0 / 255)
@@ -142,34 +177,13 @@ struct PhoneRootView: View {
                     settings
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                brandBar
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     model.refreshSystemAppearance()
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Image(systemName: "bolt.horizontal.circle")
-                        .font(.system(size: 26, weight: .medium))
-                        .symbolRenderingMode(.monochrome)
-                        .foregroundStyle(ShrimpGradient.fill)
-                        .accessibilityLabel("WakeBridge")
-                }
-                if model.section == 0 {
-                    ToolbarItem(placement: .topBarLeading) {
-                        if !model.devices.isEmpty {
-                            Button("Refresh") { model.refreshQuietly() }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarLeading) {
-                        if !model.devices.isEmpty {
-                            Button("Wake All") { model.wakeAll() }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Add") { editor = Editor(device: nil) }
-                    }
                 }
             }
             .sheet(item: $editor) { editor in
@@ -754,13 +768,71 @@ private struct PhoneStatus: View {
 }
 
 enum ShrimpGradient {
+    static let purple = Color(red: 0x85 / 255, green: 0x59 / 255, blue: 0xA5 / 255)
+    static let teal = Color(red: 0x59 / 255, green: 0xA5 / 255, blue: 0x9A / 255)
     static let fill = LinearGradient(
         stops: [
-            .init(color: Color(red: 133.0 / 255, green: 89.0 / 255, blue: 165.0 / 255), location: 0),
-            .init(color: Color(red: 89.0 / 255, green: 165.0 / 255, blue: 154.0 / 255), location: 0.55),
-            .init(color: Color(red: 95.0 / 255, green: 63.0 / 255, blue: 120.0 / 255), location: 1)
+            .init(color: purple, location: 0.10),
+            .init(color: teal, location: 0.90)
         ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        startPoint: .leading,
+        endPoint: .trailing
     )
+}
+
+/// Draws the header gradient up into the status bar. The bar itself is clipped.
+private struct TopGradientFill: UIViewRepresentable {
+    func makeUIView(context: Context) -> Fill { Fill() }
+    func updateUIView(_ uiView: Fill, context: Context) {}
+
+    final class Fill: UIView {
+        private let gradient = CAGradientLayer()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            gradient.colors = [
+                UIColor(red: 0x85 / 255, green: 0x59 / 255, blue: 0xA5 / 255, alpha: 1).cgColor,
+                UIColor(red: 0x59 / 255, green: 0xA5 / 255, blue: 0x9A / 255, alpha: 1).cgColor
+            ]
+            gradient.locations = [0.10, 0.90]
+            gradient.startPoint = CGPoint(x: 0, y: 0.5)
+            gradient.endPoint = CGPoint(x: 1, y: 0.5)
+            layer.addSublayer(gradient)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            var ancestor = superview
+            var steps = 0
+            while let view = ancestor, steps < 6 {
+                view.clipsToBounds = false
+                ancestor = view.superview
+                steps += 1
+            }
+            let top = window?.safeAreaInsets.top ?? 0
+            gradient.frame = CGRect(x: 0, y: -top, width: bounds.width, height: bounds.height + top)
+        }
+    }
+}
+
+private struct PhoneStatusBarStyle: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.isUserInteractionEnabled = false
+            view.backgroundColor = .clear
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            navigationController?.navigationBar.barStyle = .black
+        }
+    }
 }

@@ -354,12 +354,12 @@ struct UpdateOfferButton: View {
         if placement == .titlebar {
             Button(action: UpdatePrompt.confirmAndInstall) {
                 Text(title(for: offer))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .foregroundStyle(Color(red: 95.0 / 255, green: 63.0 / 255, blue: 120.0 / 255))
-                    .background(Capsule().fill(Color.white.opacity(updater.activity == .installing ? 0.55 : 0.92)))
+                    .foregroundStyle(ShrimpGradient.purple)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.white.opacity(updater.activity == .installing ? 0.55 : 1)))
             }
             .buttonStyle(.plain)
         } else {

@@ -182,92 +182,44 @@ private final class TitlebarChrome: NSView {
         context.saveGState()
         context.clip(to: bounds)
 
-        let purple = CGColor(srgbRed: 133.0 / 255, green: 89.0 / 255, blue: 165.0 / 255, alpha: 1)
-        let teal = CGColor(srgbRed: 89.0 / 255, green: 165.0 / 255, blue: 154.0 / 255, alpha: 1)
-        let deep = CGColor(srgbRed: 95.0 / 255, green: 63.0 / 255, blue: 120.0 / 255, alpha: 1)
-        let locations: [CGFloat] = [0, 0.55, 1]
+        let purple = CGColor(srgbRed: 0x85 / 255, green: 0x59 / 255, blue: 0xA5 / 255, alpha: 1)
+        let teal = CGColor(srgbRed: 0x59 / 255, green: 0xA5 / 255, blue: 0x9A / 255, alpha: 1)
+        let locations: [CGFloat] = [0.10, 0.90]
         if let gradient = CGGradient(
             colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-            colors: [purple, teal, deep] as CFArray,
+            colors: [purple, teal] as CFArray,
             locations: locations
         ) {
             context.drawLinearGradient(
                 gradient,
-                start: CGPoint(x: 0, y: bounds.maxY),
-                end: CGPoint(x: bounds.maxX, y: bounds.minY),
+                start: CGPoint(x: 0, y: bounds.midY),
+                end: CGPoint(x: bounds.maxX, y: bounds.midY),
                 options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
             )
         }
 
-        if let shine = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-            colors: [
-                CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.22),
-                CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0)
-            ] as CFArray,
-            locations: [0, 1]
-        ) {
-            context.drawLinearGradient(
-                shine,
-                start: CGPoint(x: 0, y: bounds.maxY),
-                end: CGPoint(x: 0, y: bounds.midY),
-                options: []
-            )
-        }
-
-        if let shade = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-            colors: [
-                CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.22),
-                CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0)
-            ] as CFArray,
-            locations: [0, 1]
-        ) {
-            context.drawLinearGradient(
-                shade,
-                start: CGPoint(x: 0, y: bounds.minY),
-                end: CGPoint(x: 0, y: bounds.minY + bounds.height * 0.45),
-                options: []
-            )
-        }
-
-        context.setStrokeColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.28))
-        context.setLineWidth(1)
-        context.move(to: CGPoint(x: 0, y: 0.5))
-        context.addLine(to: CGPoint(x: bounds.maxX, y: 0.5))
-        context.strokePath()
-
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.4)
-        shadow.shadowOffset = NSSize(width: 0, height: -1)
-        shadow.shadowBlurRadius = 1
         let title = NSAttributedString(
             string: "WakeBridge",
             attributes: [
                 .font: Self.titleFont,
-                .foregroundColor: NSColor.white,
-                .shadow: shadow
+                .foregroundColor: NSColor.white
             ]
         )
         let titleSize = title.size()
-        let iconSide: CGFloat = 15
-        let gap: CGFloat = 6
-        let totalWidth = iconSide + gap + titleSize.width
-        let originX = (bounds.width - totalWidth) / 2
+        let iconSide: CGFloat = 16
+        let gap: CGFloat = 7
+        let originX: CGFloat = 78
         let iconRect = NSRect(
             x: originX,
             y: (bounds.height - iconSide) / 2,
             width: iconSide,
             height: iconSide
         )
-        if let symbol = NSImage(systemSymbolName: "bolt.horizontal.circle", accessibilityDescription: nil) {
+        if let symbol = NSImage(systemSymbolName: "bolt.horizontal.circle", accessibilityDescription: "WakeBridge") {
             let configuration = NSImage.SymbolConfiguration(pointSize: iconSide, weight: .medium)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
             let icon = symbol.withSymbolConfiguration(configuration) ?? symbol
-            NSGraphicsContext.saveGraphicsState()
-            shadow.set()
             icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1)
-            NSGraphicsContext.restoreGraphicsState()
         }
         title.draw(in: NSRect(
             x: originX + iconSide + gap,
@@ -279,9 +231,9 @@ private final class TitlebarChrome: NSView {
     }
 
     private static let titleFont: NSFont = {
-        let base = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let base = NSFont.systemFont(ofSize: 16, weight: .semibold)
         let descriptor = base.fontDescriptor.withSymbolicTraits(.italic)
-        return NSFont(descriptor: descriptor, size: 13) ?? base
+        return NSFont(descriptor: descriptor, size: 16) ?? base
     }()
 }
 

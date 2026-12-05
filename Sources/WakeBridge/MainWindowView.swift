@@ -263,13 +263,14 @@ private struct DeviceListRow: View {
 }
 
 enum ShrimpGradient {
+    static let purple = Color(red: 0x85 / 255, green: 0x59 / 255, blue: 0xA5 / 255)
+    static let teal = Color(red: 0x59 / 255, green: 0xA5 / 255, blue: 0x9A / 255)
     static let fill = LinearGradient(
         stops: [
-            .init(color: Color(red: 133.0 / 255, green: 89.0 / 255, blue: 165.0 / 255), location: 0),
-            .init(color: Color(red: 89.0 / 255, green: 165.0 / 255, blue: 154.0 / 255), location: 0.55),
-            .init(color: Color(red: 95.0 / 255, green: 63.0 / 255, blue: 120.0 / 255), location: 1)
+            .init(color: purple, location: 0.10),
+            .init(color: teal, location: 0.90)
         ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        startPoint: .leading,
+        endPoint: .trailing
     )
 }

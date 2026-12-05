@@ -46,13 +46,13 @@ struct MenuBarContentView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 Image(systemName: "bolt.horizontal.circle")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("WakeBridge")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
+                        .italic()
                     Text(model.bridgeAddress)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)

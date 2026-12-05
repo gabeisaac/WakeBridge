@@ -20,9 +20,9 @@ Click the bolt in the menu bar for the list.
 
 ## Download
 
-The Mac app needs macOS 13 or later. Download [WakeBridge 1.0.9](https://github.com/gabeisaac/WakeBridge/releases/latest), unzip it, and move `WakeBridge.app` to Applications if you turn on Launch at Login. The app is ad-hoc signed.
+The Mac app needs macOS 13 or later. Download [WakeBridge 1.0.10](https://github.com/gabeisaac/WakeBridge/releases/latest), unzip it, and move `WakeBridge.app` to Applications if you turn on Launch at Login. The app is ad-hoc signed.
 
-The iPhone app needs iOS 17 or later. Install WakeBridge 1.0.9 from [Shrimpweb Repo](https://shrimpweb.com/altstore/) with AltStore or SideStore. That file is also attached to the GitHub release.
+The iPhone app needs iOS 17 or later. Install WakeBridge 1.0.10 from [Shrimpweb Repo](https://shrimpweb.com/altstore/) with AltStore or SideStore. That file is also attached to the GitHub release.
 
 - [Add to AltStore](altstore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 - [Add to SideStore](sidestore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
