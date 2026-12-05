@@ -27,6 +27,7 @@ struct DeviceDraft: Equatable {
     var onlinePort: Int
     var openWhenOnline: String
     var icon: String
+    var bridgeID: UUID?
 
     init() {
         name = ""
@@ -40,6 +41,7 @@ struct DeviceDraft: Equatable {
         onlinePort = 3389
         openWhenOnline = ""
         icon = DeviceIcon.pc.rawValue
+        bridgeID = nil
     }
 
     init(device: Device) {
@@ -52,6 +54,7 @@ struct DeviceDraft: Equatable {
         lockBroadcast = device.lockBroadcast
         openWhenOnline = device.openWhenOnline
         icon = device.icon
+        bridgeID = device.bridgeID
         switch device.onlineCheck {
         case .any:
             onlineKind = .any
@@ -99,12 +102,14 @@ struct DeviceDraft: Equatable {
             lockBroadcast: lockBroadcast,
             onlineCheck: onlineCheck,
             openWhenOnline: Validation.trimmed(openWhenOnline),
-            icon: DeviceIcon.symbol(for: icon)
+            icon: DeviceIcon.symbol(for: icon),
+            bridgeID: bridgeID
         )
     }
 }
 
 struct DeviceEditorView: View {
+    @EnvironmentObject private var model: AppModel
     @State private var draft: DeviceDraft
     @State private var showErrors = false
     @State private var showIconPicker = false
@@ -134,6 +139,11 @@ struct DeviceEditorView: View {
             }
         }
         .frame(width: 480, height: 560)
+        .onAppear {
+            if draft.bridgeID == nil {
+                draft.bridgeID = model.bridges.first?.id
+            }
+        }
     }
 
     /// Shown in place of the form. A popover from this sheet does not appear.
@@ -163,6 +173,16 @@ struct DeviceEditorView: View {
                 .font(.title2.weight(.semibold))
 
             iconRow
+            if BridgeList.showsChooser(model.bridges) {
+                Picker("Bridge", selection: bridgeSelection) {
+                    ForEach(model.bridges) { bridge in
+                        Text(bridge.title).tag(bridge.id)
+                    }
+                }
+                Text("The bridge that can reach this computer.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             field("Name", text: $draft.name, error: visible(draft.nameError), prompt: "Office PC")
             field(
                 "MAC address",
@@ -246,6 +266,13 @@ struct DeviceEditorView: View {
             }
         }
         .padding(20)
+    }
+
+    private var bridgeSelection: Binding<UUID> {
+        Binding(
+            get: { draft.bridgeID ?? model.bridges.first?.id ?? UUID() },
+            set: { draft.bridgeID = $0 }
+        )
     }
 
     private var iconRow: some View {

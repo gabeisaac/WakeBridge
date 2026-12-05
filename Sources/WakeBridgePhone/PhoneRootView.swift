@@ -28,6 +28,7 @@ struct DeviceDraft: Equatable {
     var onlinePort: Int
     var openWhenOnline: String
     var icon: String
+    var bridgeID: UUID?
 
     init() {
         name = ""
@@ -41,6 +42,7 @@ struct DeviceDraft: Equatable {
         onlinePort = 3389
         openWhenOnline = ""
         icon = DeviceIcon.pc.rawValue
+        bridgeID = nil
     }
 
     init(device: Device) {
@@ -53,6 +55,7 @@ struct DeviceDraft: Equatable {
         lockBroadcast = device.lockBroadcast
         openWhenOnline = device.openWhenOnline
         icon = device.icon
+        bridgeID = device.bridgeID
         switch device.onlineCheck {
         case .any:
             onlineKind = .any
@@ -100,7 +103,8 @@ struct DeviceDraft: Equatable {
             lockBroadcast: lockBroadcast,
             onlineCheck: onlineCheck,
             openWhenOnline: Validation.trimmed(openWhenOnline),
-            icon: DeviceIcon.symbol(for: icon)
+            icon: DeviceIcon.symbol(for: icon),
+            bridgeID: bridgeID
         )
     }
 }
@@ -118,6 +122,7 @@ struct PhoneRootView: View {
     @State private var showImportChoice = false
     @State private var pendingDelete: Device?
     @State private var showForgetLogin = false
+    @State private var showBridgeChooser = false
     @State private var iconTarget: Device?
 
     /// The bar under the title. Dark keeps the near-black used on the Mac. Light uses a gray so it stays separate from the white page.
@@ -165,11 +170,19 @@ struct PhoneRootView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Section", selection: $model.section) {
-                    Text("Devices").tag(0)
-                    Text("Settings").tag(1)
+                HStack(spacing: 10) {
+                    Picker("Section", selection: $model.section) {
+                        Text("Devices").tag(0)
+                        Text("Settings").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    if BridgeList.showsChooser(model.bridges) {
+                        Button("\(model.bridges.count) bridges") { showBridgeChooser = true }
+                            .font(.callout)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                 }
-                .pickerStyle(.segmented)
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
@@ -206,6 +219,37 @@ struct PhoneRootView: View {
                         }
                         self.editor = nil
                     }
+                }
+            }
+            .sheet(isPresented: $showBridgeChooser) {
+                NavigationStack {
+                    List(model.bridges) { bridge in
+                        Button {
+                            showBridgeChooser = false
+                            model.section = 1
+                            model.bridgeToEdit = bridge.id
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bridge.title)
+                                Text("\(bridge.address) · \(model.bridgeStatus(bridge))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .navigationTitle("Bridges")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { showBridgeChooser = false }
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: bridgeEditorPresented) {
+                if let id = model.bridgeToEdit, let bridge = model.bridges.first(where: { $0.id == id }) {
+                    PhoneBridgeEditor(bridge: bridge)
+                        .environmentObject(model)
                 }
             }
         }
@@ -344,6 +388,12 @@ struct PhoneRootView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name)
                     .font(.body.weight(.semibold))
+                if BridgeList.showsChooser(model.bridges), let title = model.bridge(for: device)?.title {
+                    Text(title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Text("\(device.ipAddress) · \(device.macAddress)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -388,7 +438,31 @@ struct PhoneRootView: View {
                 Text("System matches the iPhone's appearance.")
             }
             Section {
-                if showsBridgeForm {
+                if BridgeList.showsChooser(model.bridges) {
+                    ForEach(model.bridges) { bridge in
+                        Button {
+                            model.bridgeToEdit = bridge.id
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(bridge.title)
+                                    Text("\(bridge.address) · \(model.bridgeStatus(bridge))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                    Button("Add Bridge") {
+                        model.bridgeToEdit = model.prepareNewBridge()
+                    }
+                } else if showsBridgeForm {
                     TextField("Host", text: host)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -424,9 +498,15 @@ struct PhoneRootView: View {
                     }
                 }
             } header: {
-                Text("Bridge")
+                Text(BridgeList.showsChooser(model.bridges) ? "Bridges" : "Bridge")
             } footer: {
-                if !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
+                if !BridgeList.showsChooser(model.bridges) {
+                    Button("Add another bridge") {
+                        model.bridgeToEdit = model.prepareNewBridge()
+                    }
+                    .disabled(connectionIsRunning)
+                }
+                if !BridgeList.showsChooser(model.bridges), !Validation.trimmed(model.settings.sshKeyPath).isEmpty {
                     HStack {
                         Spacer(minLength: 0)
                         Button("Forget bridge login") { showForgetLogin = true }
@@ -449,13 +529,15 @@ struct PhoneRootView: View {
                 Text("Asks before Wake All, including a single computer. A computer that is already on stays quiet unless that notification is on.")
             }
             Section {
-                Stepper(value: sshPortBinding, in: 1...65535) {
-                    Text("SSH port: \(model.settings.sshPort)")
-                }
-                Stepper(value: timeoutBinding, in: 3...60) {
-                    HStack(spacing: 4) {
-                        Text("Connect timeout: \(model.settings.connectTimeoutSeconds) seconds")
-                        PhoneHelp(text: "How long to wait for the bridge to answer.")
+                if !BridgeList.showsChooser(model.bridges) {
+                    Stepper(value: sshPortBinding, in: 1...65535) {
+                        Text("SSH port: \(model.settings.sshPort)")
+                    }
+                    Stepper(value: timeoutBinding, in: 3...60) {
+                        HStack(spacing: 4) {
+                            Text("Connect timeout: \(model.settings.connectTimeoutSeconds) seconds")
+                            PhoneHelp(text: "How long to wait for the bridge to answer.")
+                        }
                     }
                 }
                 Stepper(value: packetBinding, in: 1...8) {
@@ -489,7 +571,7 @@ struct PhoneRootView: View {
             } header: {
                 Text("Transfer")
             } footer: {
-                Text("The login key stays on this iPhone. A file that contains a private key is refused.")
+                Text("Saves the computers and the bridges. The login keys stay on this iPhone. A file that contains a private key is refused.")
             }
             if let text = connectionText {
                 Section {
@@ -507,6 +589,13 @@ struct PhoneRootView: View {
                 editingBridge = false
             }
         }
+    }
+
+    private var bridgeEditorPresented: Binding<Bool> {
+        Binding(
+            get: { model.bridgeToEdit != nil },
+            set: { if !$0 { model.bridgeToEdit = nil } }
+        )
     }
 
     private var showsBridgeForm: Bool {
@@ -618,6 +707,7 @@ private struct Editor: Identifiable {
 
 private struct PhoneDeviceForm: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: PhoneModel
     @State private var name: String
     @State private var macAddress: String
     @State private var ipAddress: String
@@ -629,6 +719,7 @@ private struct PhoneDeviceForm: View {
     @State private var onlinePort: Int
     @State private var openWhenOnline: String
     @State private var icon: String
+    @State private var bridgeID: UUID?
     @State private var showErrors = false
     @State private var showDeleteConfirm = false
 
@@ -650,6 +741,7 @@ private struct PhoneDeviceForm: View {
         _onlinePort = State(initialValue: draft.onlinePort)
         _openWhenOnline = State(initialValue: draft.openWhenOnline)
         _icon = State(initialValue: draft.icon)
+        _bridgeID = State(initialValue: draft.bridgeID)
         deviceID = device?.id ?? UUID()
         isNew = device == nil
         self.onSave = onSave
@@ -675,6 +767,17 @@ private struct PhoneDeviceForm: View {
                     }
                 }
                 .accessibilityLabel("Icon, \(DeviceIcon.title(for: icon))")
+            }
+            if BridgeList.showsChooser(model.bridges) {
+                Section {
+                    Picker("Bridge", selection: bridgeSelection) {
+                        ForEach(model.bridges) { bridge in
+                            Text(bridge.title).tag(bridge.id)
+                        }
+                    }
+                } footer: {
+                    Text("The bridge that can reach this computer.")
+                }
             }
             Section {
                 TextField("Name", text: $name)
@@ -763,7 +866,15 @@ private struct PhoneDeviceForm: View {
         draft.onlinePort = onlinePort
         draft.openWhenOnline = openWhenOnline
         draft.icon = icon
+        draft.bridgeID = bridgeID ?? model.bridges.first?.id
         return draft
+    }
+
+    private var bridgeSelection: Binding<UUID> {
+        Binding(
+            get: { bridgeID ?? model.bridges.first?.id ?? UUID() },
+            set: { bridgeID = $0 }
+        )
     }
 
     private var validationMessage: String? {
@@ -875,6 +986,129 @@ private struct TopGradientFill: UIViewRepresentable {
             let top = window?.safeAreaInsets.top ?? 0
             gradient.frame = CGRect(x: 0, y: -top, width: bounds.width, height: bounds.height + top)
         }
+    }
+}
+
+private struct PhoneBridgeEditor: View {
+    @EnvironmentObject private var model: PhoneModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: Bridge
+    @State private var password = ""
+    @State private var showRemove = false
+    private let startedEmpty: Bool
+
+    init(bridge: Bridge) {
+        _draft = State(initialValue: bridge)
+        let host = Validation.trimmed(bridge.host)
+        let user = Validation.trimmed(bridge.sshUser)
+        startedEmpty = host.isEmpty && user.isEmpty && Validation.trimmed(bridge.name).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $draft.name)
+                } footer: {
+                    Text("Optional. The computer list uses this when you have more than one bridge.")
+                }
+                Section {
+                    TextField("Host", text: $draft.host)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("SSH user", text: $draft.sshUser)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("SSH password", text: $password)
+                    Button(model.connection == .running ? "Connecting…" : "Connect") { connect() }
+                        .disabled(model.connection == .running || !canConnect)
+                } footer: {
+                    Text("A password is used once to create a login key and is not saved. If wakeonlan is missing, Connect installs it.")
+                }
+                Section {
+                    Stepper(value: $draft.sshPort, in: 1...65535) {
+                        Text("SSH port: \(draft.sshPort)")
+                    }
+                    Stepper(value: $draft.connectTimeoutSeconds, in: 3...60) {
+                        Text("Connect timeout: \(draft.connectTimeoutSeconds) seconds")
+                    }
+                }
+                if let saveError = model.saveError {
+                    Section {
+                        Text(saveError).foregroundStyle(.red)
+                    }
+                }
+                if case .success(let message) = model.connection {
+                    Section { Text(message) }
+                }
+                if case .failure(let message) = model.connection {
+                    Section { Text(message).foregroundStyle(.red) }
+                }
+                if model.bridges.contains(where: { $0.id == draft.id }) {
+                    Section {
+                        Button("Remove", role: .destructive) { showRemove = true }
+                    }
+                }
+            }
+            .navigationTitle(Validation.trimmed(draft.name).isEmpty ? "Bridge" : draft.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { cancel() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(!canConnect)
+                }
+            }
+            .confirmationDialog(
+                BridgeList.removalTitle(name: draft.title, computers: model.computers(on: draft.id)),
+                isPresented: $showRemove,
+                titleVisibility: .visible
+            ) {
+                Button("Remove", role: .destructive) {
+                    model.removeBridge(draft.id)
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(BridgeList.removalDetail)
+            }
+            .onChange(of: model.bridges) { _, bridges in
+                if let fresh = bridges.first(where: { $0.id == draft.id }) {
+                    draft.sshKeyPath = fresh.sshKeyPath
+                }
+            }
+        }
+    }
+
+    private var canConnect: Bool {
+        Validation.hostMessage(draft.host) == nil && Validation.userMessage(draft.sshUser) == nil
+    }
+
+    private func connect() {
+        let entered = password
+        password = ""
+        model.updateBridge(draft)
+        guard model.saveError == nil else { return }
+        if entered.isEmpty {
+            model.testBridge(draft)
+        } else {
+            model.connectBridge(draft, password: entered)
+        }
+    }
+
+    private func save() {
+        model.updateBridge(draft)
+        if model.saveError == nil { dismiss() }
+    }
+
+    private func cancel() {
+        if startedEmpty, model.computers(on: draft.id) == 0 {
+            let savedHost = Validation.trimmed(model.bridges.first { $0.id == draft.id }?.host ?? "")
+            if savedHost.isEmpty { model.removeBridge(draft.id) }
+        }
+        dismiss()
     }
 }
 

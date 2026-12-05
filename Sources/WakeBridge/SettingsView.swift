@@ -16,14 +16,25 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                if showsBridgeForm {
+                if BridgeList.showsChooser(model.bridges) {
+                    bridgeList
+                } else if showsBridgeForm {
                     bridgeForm
                 } else {
                     connectedRow
                 }
-                connectionResult
+                if !BridgeList.showsChooser(model.bridges) {
+                    connectionResult
+                }
             } header: {
-                Text("Bridge")
+                Text(BridgeList.showsChooser(model.bridges) ? "Bridges" : "Bridge")
+            } footer: {
+                if !BridgeList.showsChooser(model.bridges) {
+                    Button("Add another bridge") {
+                        model.bridgeToEdit = model.prepareNewBridge()
+                    }
+                    .disabled(busy)
+                }
             }
 
             Section {
@@ -40,6 +51,9 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                Toggle(isOn: preference(\.showOfflineInMenuBar) { $0.showOfflineInMenuBar = $1 }) {
+                    HelpLabel("Turn the menu bar icon red when a computer is offline", help: "Off leaves the icon quiet. On turns it red when a computer is offline or a wake fails. Each computer in the list still shows its own status.")
+                }
                 Toggle(isOn: loginBinding) {
                     HelpLabel("Launch at login", help: "Starts WakeBridge when you log in. The window stays closed.")
                 }
@@ -106,11 +120,13 @@ struct SettingsView: View {
             }
 
             Section {
-                Stepper(value: sshPortBinding, in: 1...65535) {
-                    HelpLabel("SSH port: \(model.settings.sshPort)", help: "Use 22 unless the bridge listens on another port.")
-                }
-                Stepper(value: timeoutBinding, in: 3...60) {
-                    HelpLabel("Connect timeout: \(model.settings.connectTimeoutSeconds) seconds", help: "How long to wait for the bridge to answer.")
+                if !BridgeList.showsChooser(model.bridges) {
+                    Stepper(value: sshPortBinding, in: 1...65535) {
+                        HelpLabel("SSH port: \(model.settings.sshPort)", help: "Use 22 unless the bridge listens on another port.")
+                    }
+                    Stepper(value: timeoutBinding, in: 3...60) {
+                        HelpLabel("Connect timeout: \(model.settings.connectTimeoutSeconds) seconds", help: "How long to wait for the bridge to answer.")
+                    }
                 }
                 Stepper(value: packetBinding, in: 1...8) {
                     HelpLabel("Wake packets: \(model.settings.wakePacketCount)", help: "How many packets to send, one second apart.")
@@ -125,7 +141,7 @@ struct SettingsView: View {
             Section {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Button("Export computer list") { exportList() }
-                    HelpMark(text: "Saves the computers, the bridge host, and the SSH user. The login key stays on this Mac.")
+                    HelpMark(text: "Saves the computers and the bridges. The login keys stay on this Mac.")
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Button("Import computer list") { importList() }
@@ -159,6 +175,39 @@ struct SettingsView: View {
             }
             if case .success = newValue {
                 editingBridge = false
+            }
+        }
+    }
+
+    private var bridgeList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(model.bridges) { bridge in
+                Button {
+                    model.bridgeToEdit = bridge.id
+                } label: {
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(bridge.hasSavedLogin ? Color(nsColor: .systemGreen) : Color(nsColor: .systemGray))
+                            .frame(width: 8, height: 8)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(bridge.title)
+                                .foregroundStyle(.primary)
+                            Text("\(bridge.address) · \(model.bridgeStatus(bridge))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            Button("Add Bridge") {
+                model.bridgeToEdit = model.prepareNewBridge()
             }
         }
     }

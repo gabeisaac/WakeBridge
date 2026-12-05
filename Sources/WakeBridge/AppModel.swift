@@ -33,7 +33,9 @@ private extension AppModel {
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var devices: [Device]
+    @Published private(set) var bridges: [Bridge]
     @Published private(set) var settings: BridgeSettings
+    @Published var bridgeToEdit: UUID?
     /// The appearance currently drawn. System is resolved to Light or Dark so it can replace the previous choice.
     @Published var interfaceScheme: ColorScheme = .light
     @Published private(set) var phases: [UUID: DevicePhase]
@@ -65,6 +67,7 @@ final class AppModel: ObservableObject {
         self.engine = engine
         let state = store.load()
         devices = state.devices
+        bridges = state.bridges
         settings = state.settings
         interfaceScheme = state.settings.appearance.resolvedColorScheme
         phases = Dictionary(uniqueKeysWithValues: state.devices.map { ($0.id, DevicePhase.unknown) })
@@ -74,7 +77,10 @@ final class AppModel: ObservableObject {
         if devices.contains(where: { phase(for: $0.id).isWorking }) {
             return .working
         }
-        if devices.contains(where: { phase(for: $0.id).isFailed }) {
+        if MenuBarAttention.showsFailure(
+            enabled: settings.showOfflineInMenuBar,
+            anyComputerFailed: devices.contains(where: { phase(for: $0.id).isFailed })
+        ) {
             return .failed
         }
         return .idle
@@ -252,6 +258,13 @@ final class AppModel: ObservableObject {
     }
 
     func addDevice(_ device: Device) {
+        var device = device
+        if bridges.count <= 1 {
+            bridges = BridgeList.reconcile(bridges: bridges, settings: settings)
+        }
+        if device.bridgeID == nil {
+            device.bridgeID = bridges.first?.id
+        }
         devices.append(device)
         phases[device.id] = .unknown
         persist()
@@ -310,17 +323,87 @@ final class AppModel: ObservableObject {
     }
 
     func exportData() throws -> Data {
-        try PortableTransfer.data(devices: devices, settings: settings)
+        try PortableTransfer.data(devices: devices, settings: settings, bridges: bridges)
+    }
+
+    func bridge(for device: Device) -> Bridge? {
+        BridgeList.bridge(for: device, in: bridges)
+    }
+
+    func bridgeStatus(_ bridge: Bridge) -> String {
+        let details = devices.filter { $0.bridgeID == bridge.id }.map { phase(for: $0.id).detail }
+        return BridgeList.status(of: bridge, details: details)
+    }
+
+    func computers(on bridgeID: UUID) -> Int {
+        devices.filter { $0.bridgeID == bridgeID }.count
+    }
+
+    @discardableResult
+    func prepareNewBridge() -> UUID {
+        if bridges.count <= 1 {
+            bridges = BridgeList.reconcile(bridges: bridges, settings: settings)
+        }
+        let bridge = Bridge()
+        bridges.append(bridge)
+        persist()
+        return bridge.id
+    }
+
+    func updateBridge(_ bridge: Bridge) {
+        if BridgeList.isDuplicate(bridge, in: bridges) {
+            saveError = "A bridge with that host, user, and port is already in the list."
+            return
+        }
+        if let index = bridges.firstIndex(where: { $0.id == bridge.id }) {
+            bridges[index] = bridge
+        } else {
+            bridges.append(bridge)
+        }
+        saveError = nil
+        persist()
+    }
+
+    func moveBridges(from source: IndexSet, to destination: Int) {
+        bridges.move(fromOffsets: source, toOffset: destination)
+        persist()
+    }
+
+    func removeBridge(_ id: UUID) {
+        let path = bridges.first { $0.id == id }?.sshKeyPath ?? ""
+        let directory = store.fileURL.deletingLastPathComponent()
+        devices.removeAll { $0.bridgeID == id }
+        phases = phases.filter { deviceID, _ in devices.contains { $0.id == deviceID } }
+        bridges.removeAll { $0.id == id }
+        if settings.favoriteDeviceID.map({ favorite in !devices.contains(where: { $0.id == favorite }) }) == true {
+            settings.favoriteDeviceID = nil
+        }
+        if InstalledKey.isManaged(path: path, in: directory) {
+            InstalledKey.removeManagedFiles(atPrivateKeyPath: path)
+        }
+        if bridges.isEmpty {
+            settings.host = ""
+            settings.sshUser = ""
+            settings.sshKeyPath = ""
+        }
+        if bridgeToEdit == id { bridgeToEdit = nil }
+        persist()
+    }
+
+    func connectBridge(_ bridge: Bridge, password: String) {
+        let fileName = BridgeList.managedFileName(for: bridge, primaryID: bridges.first?.id)
+        runBridgeLogin(bridge, fileName: fileName, password: password)
     }
 
     func importPortable(_ data: Data, mode: ImportMode) throws {
         let copy = try PortableTransfer.load(data)
         let next = PortableTransfer.apply(
             copy,
-            to: PersistedState(devices: devices, settings: settings),
+            to: PersistedState(devices: devices, settings: settings, bridges: bridges),
             mode: mode
         )
         devices = next.devices
+        bridges = next.bridges
         settings = next.settings
         var kept: [UUID: DevicePhase] = [:]
         for device in devices {
@@ -465,6 +548,20 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func testConnection(on bridge: Bridge) {
+        let ssh = BridgeList.sshSettings(for: bridge, preferences: settings)
+        guard Validation.settingsMessage(ssh) == nil else {
+            connectionTest = .failure(Validation.settingsMessage(ssh) ?? InputError.host.description)
+            return
+        }
+        connectionTest = .running
+        Task { [weak self] in
+            let report = await self?.engine.testConnection(settings: ssh)
+            guard let self, let report else { return }
+            self.connectionTest = report.succeeded ? .success(report.message) : .failure(report.message)
+        }
+    }
+
     func testConnection() {
         guard bridgeSettingsAreValid else {
             connectionTest = .failure(Validation.settingsMessage(settings) ?? InputError.host.description)
@@ -476,6 +573,43 @@ final class AppModel: ObservableObject {
             let report = await self?.engine.testConnection(settings: settings)
             guard let self, let report else { return }
             self.connectionTest = report.succeeded ? .success(report.message) : .failure(report.message)
+        }
+    }
+
+    func forgetLogin(on bridge: Bridge) {
+        let path = Validation.trimmed(bridge.sshKeyPath)
+        guard !path.isEmpty else { return }
+        let ssh = BridgeList.sshSettings(for: bridge, preferences: settings)
+        guard Validation.settingsMessage(ssh) == nil else {
+            connectionTest = .failure(Validation.settingsMessage(ssh) ?? InputError.host.description)
+            return
+        }
+        connectionTest = .running
+        let directory = store.fileURL.deletingLastPathComponent()
+        Task { [weak self] in
+            guard let self else { return }
+            guard let line = self.publicKeyLine(at: path) else {
+                self.connectionTest = .failure("Couldn't read the SSH key, so the bridge login was left in place.")
+                return
+            }
+            let report = await self.engine.removeLoginKey(settings: ssh, publicKeyLine: line)
+            guard report.succeeded else {
+                self.connectionTest = .failure(report.message)
+                return
+            }
+            if InstalledKey.isManaged(path: path, in: directory) {
+                InstalledKey.removeManagedFiles(atPrivateKeyPath: path)
+            }
+            if self.bridges.count <= 1 {
+                self.settings.sshKeyPath = ""
+            }
+            var updated = bridge
+            updated.sshKeyPath = ""
+            if let index = self.bridges.firstIndex(where: { $0.id == bridge.id }) {
+                self.bridges[index] = updated
+            }
+            self.persist()
+            self.connectionTest = .success(report.message)
         }
     }
 
@@ -508,18 +642,26 @@ final class AppModel: ObservableObject {
         if kind == .wake {
             phases[device.id] = .working(WakeCopy.checking)
         }
-        let settings = settings
+        let ssh: BridgeSettings
+        if let bridge = BridgeList.bridge(for: device, in: bridges) {
+            ssh = BridgeList.sshSettings(for: bridge, preferences: settings)
+        } else if !Validation.trimmed(settings.host).isEmpty {
+            ssh = settings
+        } else {
+            phases[device.id] = .failed("Set the bridge in Settings, then try again.")
+            return
+        }
         let task = Task { [weak self] in
             guard let self else { return }
             switch kind {
             case .wake:
-                await self.engine.wake(device: device, settings: settings) { phase in
+                await self.engine.wake(device: device, settings: ssh) { phase in
                     await self.record(phase, for: device.id, generation: generation)
                 } onBroadcast: { broadcast in
                     await self.recordBroadcast(broadcast, for: device.id, generation: generation)
                 }
             case .refresh:
-                let phase = await self.engine.refresh(device: device, settings: settings)
+                let phase = await self.engine.refresh(device: device, settings: ssh)
                 self.record(phase, for: device.id, generation: generation)
             }
             self.finish(device.id, generation: generation)
@@ -569,9 +711,57 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func runBridgeLogin(_ bridge: Bridge, fileName: String, password: String) {
+        let ssh = BridgeList.sshSettings(for: bridge, preferences: settings)
+        guard Validation.settingsMessage(ssh) == nil else {
+            connectionTest = .failure(Validation.settingsMessage(ssh) ?? InputError.host.description)
+            return
+        }
+        connectionTest = .running
+        let directory = store.fileURL.deletingLastPathComponent()
+        Task { [weak self] in
+            let pair: (privateKeyPath: String, publicKeyLine: String)
+            do {
+                pair = try ManagedKey.loadOrCreate(in: directory, fileName: fileName)
+            } catch let error as KeyLoginError {
+                self?.connectionTest = .failure(error.description)
+                return
+            } catch {
+                self?.connectionTest = .failure(KeyLoginError.couldNotCreateKey.description)
+                return
+            }
+            guard let self else { return }
+            let report = await self.engine.installKeyLogin(
+                settings: ssh,
+                privateKeyPath: pair.privateKeyPath,
+                publicKeyLine: pair.publicKeyLine,
+                password: password
+            )
+            if let path = report.installedKeyPath {
+                if let index = self.bridges.firstIndex(where: { $0.id == bridge.id }) {
+                    self.bridges[index].sshKeyPath = path
+                    self.persist()
+                }
+            }
+            self.connectionTest = report.succeeded ? .success(report.message) : .failure(report.message)
+            if report.succeeded { self.refreshAllQuietly() }
+        }
+    }
+
     private func persist() {
+        if bridges.count <= 1 {
+            bridges = BridgeList.reconcile(bridges: bridges, settings: settings)
+            BridgeList.assignMissingIDs(devices: &devices, bridges: bridges)
+        }
+        if let first = bridges.first {
+            settings.host = first.host
+            settings.sshUser = first.sshUser
+            settings.sshKeyPath = first.sshKeyPath
+            settings.sshPort = first.sshPort
+            settings.connectTimeoutSeconds = first.connectTimeoutSeconds
+        }
         do {
-            try store.save(PersistedState(devices: devices, settings: settings))
+            try store.save(PersistedState(devices: devices, settings: settings, bridges: bridges))
             saveError = nil
         } catch {
             saveError = "Couldn't save WakeBridge settings."

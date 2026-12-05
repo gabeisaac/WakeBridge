@@ -13,6 +13,7 @@ The Linux machine is the bridge. The computers you want to wake need Wake-on-LAN
 - See which computers are already on. The dot is grey until checked, orange while a wake is in progress, green when it is online, and red when it fails.
 - Stay in the menu bar. Closing the window leaves WakeBridge running. Quit in the menu is what actually quits.
 - Use the same wake on iPhone. The phone keeps its own list and its own key.
+- Add another bridge when a computer is on a different network. Each one wakes through the bridge that can reach it.
 
 Click the bolt in the menu bar for the list.
 
@@ -20,9 +21,9 @@ Click the bolt in the menu bar for the list.
 
 ## Download
 
-The Mac app needs macOS 13 or later. Download [WakeBridge 1.0.11](https://github.com/gabeisaac/WakeBridge/releases/latest), unzip it, and move `WakeBridge.app` to Applications if you turn on Launch at Login. The app is ad-hoc signed.
+The Mac app needs macOS 13 or later. Download [WakeBridge 1.0.12](https://github.com/gabeisaac/WakeBridge/releases/latest), unzip it, and move `WakeBridge.app` to Applications if you turn on Launch at Login. The app is ad-hoc signed.
 
-The iPhone app needs iOS 17 or later. Install WakeBridge 1.0.11 from [Shrimpweb Repo](https://shrimpweb.com/altstore/) with AltStore or SideStore. That file is also attached to the GitHub release.
+The iPhone app needs iOS 17 or later. Install WakeBridge 1.0.12 from [Shrimpweb Repo](https://shrimpweb.com/altstore/) with AltStore or SideStore. That file is also attached to the GitHub release.
 
 - [Add to AltStore](altstore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
 - [Add to SideStore](sidestore://source?url=https%3A%2F%2Fshrimpweb.com%2Faltstore%2Fapps.json)
@@ -35,7 +36,7 @@ On the Mac, WakeBridge checks GitHub when it opens and once a day if it stays op
 
 Open Settings and choose Connect. If the bridge is missing `wakeonlan`, Connect installs it. The computer you want to wake needs Wake-on-LAN enabled in its firmware.
 
-Right-click the menu bar icon wakes every computer included in Wake All. macOS notifies you when a computer comes online or a wake fails. A computer that was already on stays quiet unless you turn that notification on. Opening the menu does not contact the bridge unless you turn on "Check devices when the menu opens."
+Right-click the menu bar icon wakes every computer included in Wake All. macOS notifies you when a computer comes online or a wake fails. A computer that was already on stays quiet unless you turn that notification on. Opening the menu does not contact the bridge unless you turn on "Check devices when the menu opens." The menu bar icon stays quiet when a computer is offline unless you turn that on in Settings.
 
 Appearance follows the Mac, or you can choose Light or Dark in Settings. A circled question mark next to a setting explains that row.
 

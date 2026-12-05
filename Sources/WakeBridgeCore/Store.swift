@@ -23,7 +23,12 @@ public final class Store: @unchecked Sendable {
         }
         do {
             let data = try Data(contentsOf: fileURL)
-            return try JSONDecoder().decode(PersistedState.self, from: data)
+            let decoded = try JSONDecoder().decode(PersistedState.self, from: data)
+            let adopted = BridgeList.adopt(devices: decoded.devices, bridges: decoded.bridges, settings: decoded.settings)
+            guard adopted.changed else { return decoded }
+            let state = PersistedState(devices: adopted.devices, settings: decoded.settings, bridges: adopted.bridges)
+            try? save(state)
+            return state
         } catch {
             let badURL = fileURL.deletingLastPathComponent().appendingPathComponent("store.json.bad")
             try? fileManager.removeItem(at: badURL)

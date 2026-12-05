@@ -29,6 +29,8 @@ public struct BridgeSettings: Codable, Equatable, Sendable {
     public var connectTimeoutSeconds: Int
     public var wakePacketCount: Int
     public var appearance: AppAppearance
+    /// Off leaves the menu bar icon quiet when a computer is offline. On turns it red.
+    public var showOfflineInMenuBar: Bool
 
     public static let defaultHost = ""
     public static let defaultUser = ""
@@ -53,7 +55,8 @@ public struct BridgeSettings: Codable, Equatable, Sendable {
         sshPort: Int = 22,
         connectTimeoutSeconds: Int = 8,
         wakePacketCount: Int = 3,
-        appearance: AppAppearance = .system
+        appearance: AppAppearance = .system,
+        showOfflineInMenuBar: Bool = false
     ) {
         self.host = host
         self.sshUser = sshUser
@@ -75,6 +78,7 @@ public struct BridgeSettings: Codable, Equatable, Sendable {
         self.connectTimeoutSeconds = connectTimeoutSeconds
         self.wakePacketCount = wakePacketCount
         self.appearance = appearance
+        self.showOfflineInMenuBar = showOfflineInMenuBar
     }
 
     /// A previous Connect installed a key for this host. The settings screen treats that as already connected.
@@ -106,6 +110,7 @@ public struct BridgeSettings: Codable, Equatable, Sendable {
         connectTimeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .connectTimeoutSeconds) ?? 8
         wakePacketCount = try container.decodeIfPresent(Int.self, forKey: .wakePacketCount) ?? 3
         appearance = try container.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? .system
+        showOfflineInMenuBar = try container.decodeIfPresent(Bool.self, forKey: .showOfflineInMenuBar) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -130,6 +135,7 @@ public struct BridgeSettings: Codable, Equatable, Sendable {
         try container.encode(connectTimeoutSeconds, forKey: .connectTimeoutSeconds)
         try container.encode(wakePacketCount, forKey: .wakePacketCount)
         try container.encode(appearance, forKey: .appearance)
+        try container.encode(showOfflineInMenuBar, forKey: .showOfflineInMenuBar)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -153,15 +159,39 @@ public struct BridgeSettings: Codable, Equatable, Sendable {
         case connectTimeoutSeconds
         case wakePacketCount
         case appearance
+        case showOfflineInMenuBar
     }
 }
 
 public struct PersistedState: Codable, Equatable, Sendable {
     public var devices: [Device]
+    public var bridges: [Bridge]
     public var settings: BridgeSettings
 
-    public init(devices: [Device], settings: BridgeSettings) {
-        self.devices = devices
+    public init(devices: [Device], settings: BridgeSettings, bridges: [Bridge] = []) {
+        let adopted = BridgeList.adopt(devices: devices, bridges: bridges, settings: settings)
+        self.devices = adopted.devices
+        self.bridges = adopted.bridges
         self.settings = settings
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        devices = try container.decodeIfPresent([Device].self, forKey: .devices) ?? []
+        settings = try container.decodeIfPresent(BridgeSettings.self, forKey: .settings) ?? BridgeSettings()
+        bridges = try container.decodeIfPresent([Bridge].self, forKey: .bridges) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(devices, forKey: .devices)
+        try container.encode(bridges, forKey: .bridges)
+        try container.encode(settings, forKey: .settings)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case devices
+        case bridges
+        case settings
     }
 }

@@ -60,6 +60,7 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
     public var onlineCheck: OnlineCheck
     public var openWhenOnline: String
     public var icon: String
+    public var bridgeID: UUID?
 
     public static let defaultBroadcast = "192.168.0.255"
     public static let defaultTimeoutSeconds = 90
@@ -75,7 +76,8 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         lockBroadcast: Bool = false,
         onlineCheck: OnlineCheck = .any,
         openWhenOnline: String = "",
-        icon: String = DeviceIcon.pc.rawValue
+        icon: String = DeviceIcon.pc.rawValue,
+        bridgeID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -88,6 +90,7 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         self.onlineCheck = onlineCheck
         self.openWhenOnline = openWhenOnline
         self.icon = icon
+        self.bridgeID = bridgeID
     }
 
     public init(from decoder: Decoder) throws {
@@ -103,6 +106,7 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         onlineCheck = try container.decodeIfPresent(OnlineCheck.self, forKey: .onlineCheck) ?? .any
         openWhenOnline = try container.decodeIfPresent(String.self, forKey: .openWhenOnline) ?? ""
         icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? DeviceIcon.pc.rawValue
+        bridgeID = try container.decodeIfPresent(UUID.self, forKey: .bridgeID)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -118,6 +122,7 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         try container.encode(onlineCheck, forKey: .onlineCheck)
         try container.encode(openWhenOnline, forKey: .openWhenOnline)
         try container.encode(icon, forKey: .icon)
+        try container.encodeIfPresent(bridgeID, forKey: .bridgeID)
     }
 
     /// The device seeded on the first launch.
@@ -141,5 +146,6 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         case onlineCheck
         case openWhenOnline
         case icon
+        case bridgeID
     }
 }

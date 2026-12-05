@@ -151,6 +151,7 @@ struct MainWindowView: View {
             ForEach(model.devices) { device in
                 DeviceListRow(
                     device: device,
+                    bridgeName: BridgeList.showsChooser(model.bridges) ? model.bridge(for: device)?.title : nil,
                     phase: model.phase(for: device.id),
                     isFavorite: model.favoriteDevice?.id == device.id,
                     onFavorite: { model.setFavorite(device.id) },
@@ -194,6 +195,7 @@ struct MainWindowView: View {
 
 private struct DeviceListRow: View {
     var device: Device
+    var bridgeName: String?
     var phase: DevicePhase
     var isFavorite: Bool
     var onFavorite: () -> Void
@@ -222,6 +224,12 @@ private struct DeviceListRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name)
                     .font(.headline)
+                if let bridgeName {
+                    Text(bridgeName)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Text("\(device.ipAddress)  ·  \(device.macAddress)")
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)

@@ -66,8 +66,10 @@ public enum InstalledKey {
     }
 
     public static func isManaged(path: String, in directory: URL) -> Bool {
-        let managed = directory.appendingPathComponent(ManagedKey.fileName).standardizedFileURL.path
-        return URL(fileURLWithPath: path).standardizedFileURL.path == managed
+        let file = URL(fileURLWithPath: path).standardizedFileURL
+        let folder = directory.standardizedFileURL
+        return file.deletingLastPathComponent().path == folder.path
+            && file.lastPathComponent.hasPrefix(ManagedKey.fileName)
     }
 
     public static func removeManagedFiles(atPrivateKeyPath path: String) {
@@ -81,7 +83,7 @@ public enum ManagedKey {
     public static let fileName = "id_ed25519"
 
     #if os(macOS)
-    public static func loadOrCreate(in directory: URL) throws -> (privateKeyPath: String, publicKeyLine: String) {
+    public static func loadOrCreate(in directory: URL, fileName: String = ManagedKey.fileName) throws -> (privateKeyPath: String, publicKeyLine: String) {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let privateURL = directory.appendingPathComponent(fileName)
         let publicURL = privateURL.appendingPathExtension("pub")

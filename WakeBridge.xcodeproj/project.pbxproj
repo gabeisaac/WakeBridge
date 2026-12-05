@@ -50,6 +50,9 @@
 		ICONB100000000000000002 /* DeviceIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ICONF100000000000000002 /* DeviceIconView.swift */; };
 		ICONB200000000000000001 /* DeviceIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = ICONF100000000000000001 /* DeviceIcon.swift */; };
 		ICONB200000000000000002 /* DeviceIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ICONF100000000000000002 /* DeviceIconView.swift */; };
+		BRDGB100000000000000001 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BRDGF100000000000000001 /* Bridge.swift */; };
+		BRDGB200000000000000001 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BRDGF100000000000000001 /* Bridge.swift */; };
+		BRDGB300000000000000001 /* BridgeEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BRDGF100000000000000002 /* BridgeEditorView.swift */; };
 		A11CE0B10000000000000002 /* Ed25519OpenSSHTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0F10000000000000002 /* Ed25519OpenSSHTests.swift */; };
 		A11CE0B20000000000000001 /* BridgeSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0372475AD67BC44E759A6279 /* BridgeSettings.swift */; };
 		A11CE0B20000000000000002 /* Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3232DA25F9A85F76055D4A4 /* Device.swift */; };
@@ -151,6 +154,8 @@
 		E02A90D9643568EA39115CFB /* WakeBridgeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WakeBridgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A11CE0F10000000000000001 /* Ed25519OpenSSH.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ed25519OpenSSH.swift; sourceTree = "<group>"; };
 		ICONF100000000000000001 /* DeviceIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceIcon.swift; sourceTree = "<group>"; };
+		BRDGF100000000000000001 /* Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
+		BRDGF100000000000000002 /* BridgeEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeEditorView.swift; sourceTree = "<group>"; };
 		ICONF100000000000000002 /* DeviceIconView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceIconView.swift; sourceTree = "<group>"; };
 		A11CE0F10000000000000002 /* Ed25519OpenSSHTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ed25519OpenSSHTests.swift; sourceTree = "<group>"; };
 		A11CE0F10000000000000003 /* PhoneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneApp.swift; sourceTree = "<group>"; };
@@ -237,6 +242,7 @@
 				72B62D29C7D5BF094E99E2D7 /* WakeEngine.swift */,
 				A11CE0F10000000000000001 /* Ed25519OpenSSH.swift */,
 				ICONF100000000000000001 /* DeviceIcon.swift */,
+				BRDGF100000000000000001 /* Bridge.swift */,
 				ICONF100000000000000002 /* DeviceIconView.swift */,
 			);
 			path = WakeBridgeCore;
@@ -251,6 +257,7 @@
 				C308A78E2C67DAB7896FC5B3 /* MenuBarContentView.swift */,
 				3CFFCB0B759B691872274E2D /* MenuBarIcon.swift */,
 				430110951C6EC53F2510D423 /* SettingsView.swift */,
+				BRDGF100000000000000002 /* BridgeEditorView.swift */,
 				UPD8E0F10000000000000003 /* MacUpdater.swift */,
 				3BDAB020684D17F23FB30982 /* StatusDot.swift */,
 				FFAB2701E748E7A772316B82 /* SystemIntegration.swift */,
@@ -489,6 +496,7 @@
 				CB0FB33E9B817DC83315D80B /* WakeEngine.swift in Sources */,
 				A11CE0B10000000000000001 /* Ed25519OpenSSH.swift in Sources */,
 				ICONB100000000000000001 /* DeviceIcon.swift in Sources */,
+				BRDGB100000000000000001 /* Bridge.swift in Sources */,
 				ICONB100000000000000002 /* DeviceIconView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -503,6 +511,7 @@
 				638275BC8B70CF7887BE172F /* MenuBarContentView.swift in Sources */,
 				2F303A432C51A9AB97162C6D /* MenuBarIcon.swift in Sources */,
 				552EAE2D61D88A1AE8C56899 /* SettingsView.swift in Sources */,
+				BRDGB300000000000000001 /* BridgeEditorView.swift in Sources */,
 				UPD8E0B10000000000000003 /* MacUpdater.swift in Sources */,
 				BEF1AED08981CD79033BB55B /* StatusDot.swift in Sources */,
 				E083C3042FF297C0B5E142F1 /* SystemIntegration.swift in Sources */,
@@ -546,6 +555,7 @@
 				A11CE0B2000000000000000B /* WakeEngine.swift in Sources */,
 				A11CE0B2000000000000000C /* Ed25519OpenSSH.swift in Sources */,
 				ICONB200000000000000001 /* DeviceIcon.swift in Sources */,
+				BRDGB200000000000000001 /* Bridge.swift in Sources */,
 				ICONB200000000000000002 /* DeviceIconView.swift in Sources */,
 				A11CE0B2000000000000000E /* PhoneApp.swift in Sources */,
 				A11CE0B2000000000000000F /* PhoneModel.swift in Sources */,
@@ -673,7 +683,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -681,7 +691,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.11;
+				MARKETING_VERSION = 1.0.12;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gabeisaac.WakeBridge;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 
@@ -695,7 +705,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -703,7 +713,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.11;
+				MARKETING_VERSION = 1.0.12;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gabeisaac.WakeBridge;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 
@@ -756,7 +766,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Phone/Info.plist;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -765,7 +775,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.11;
+				MARKETING_VERSION = 1.0.12;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gabeisaac.WakeBridge.phone;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -781,7 +791,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Phone/Info.plist;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -790,7 +800,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.11;
+				MARKETING_VERSION = 1.0.12;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gabeisaac.WakeBridge.phone;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

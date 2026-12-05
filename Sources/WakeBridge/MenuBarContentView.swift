@@ -88,6 +88,7 @@ struct MenuBarContentView: View {
                             let phase = model.phase(for: device.id)
                             MenuRow(
                                 title: device.name,
+                                note: BridgeList.showsChooser(model.bridges) ? model.bridge(for: device)?.title : nil,
                                 subtitle: phase.detail,
                                 phase: phase,
                                 icon: device.icon
@@ -112,7 +113,8 @@ struct MenuBarContentView: View {
     }
 
     private var deviceListHeight: CGFloat {
-        min(CGFloat(model.devices.count) * 46, 320)
+        let row: CGFloat = BridgeList.showsChooser(model.bridges) ? 62 : 46
+        return min(CGFloat(model.devices.count) * row, 360)
     }
 }
 
@@ -130,6 +132,7 @@ private struct HelpIfPresent: ViewModifier {
 
 private struct MenuRow: View {
     var title: String
+    var note: String? = nil
     var subtitle: String?
     var systemImage: String?
     var phase: DevicePhase?
@@ -157,6 +160,12 @@ private struct MenuRow: View {
                     Text(title)
                         .font(.system(size: 13))
                         .lineLimit(1)
+                    if let note {
+                        Text(note)
+                            .font(.system(size: 11))
+                            .foregroundStyle(secondaryColor)
+                            .lineLimit(1)
+                    }
                     if let subtitle {
                         Text(subtitle)
                             .font(.system(size: 11))

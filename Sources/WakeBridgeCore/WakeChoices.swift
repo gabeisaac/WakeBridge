@@ -100,11 +100,36 @@ public struct PortableCopy: Codable, Equatable, Sendable {
     public var devices: [Device]
     public var host: String
     public var user: String
+    public var bridges: [PortableBridge]
 
-    public init(devices: [Device], host: String, user: String) {
+    public init(devices: [Device], host: String, user: String, bridges: [PortableBridge] = []) {
         self.devices = devices
         self.host = host
         self.user = user
+        self.bridges = bridges
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        devices = try container.decodeIfPresent([Device].self, forKey: .devices) ?? []
+        host = try container.decodeIfPresent(String.self, forKey: .host) ?? ""
+        user = try container.decodeIfPresent(String.self, forKey: .user) ?? ""
+        bridges = try container.decodeIfPresent([PortableBridge].self, forKey: .bridges) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(devices, forKey: .devices)
+        try container.encode(host, forKey: .host)
+        try container.encode(user, forKey: .user)
+        try container.encode(bridges, forKey: .bridges)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case devices
+        case host
+        case user
+        case bridges
     }
 }
 
@@ -128,14 +153,21 @@ public enum ImportMode: Equatable, Sendable {
 }
 
 public enum PortableTransfer {
-    public static func make(devices: [Device], settings: BridgeSettings) -> PortableCopy {
-        PortableCopy(devices: devices, host: settings.host, user: settings.sshUser)
+    public static func make(devices: [Device], settings: BridgeSettings, bridges: [Bridge] = []) -> PortableCopy {
+        let listed = bridges.isEmpty ? BridgeList.reconcile(bridges: [], settings: settings) : bridges
+        let first = listed.first
+        return PortableCopy(
+            devices: devices,
+            host: first?.host ?? settings.host,
+            user: first?.sshUser ?? settings.sshUser,
+            bridges: listed.map(PortableBridge.init)
+        )
     }
 
-    public static func data(devices: [Device], settings: BridgeSettings) throws -> Data {
+    public static func data(devices: [Device], settings: BridgeSettings, bridges: [Bridge] = []) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(make(devices: devices, settings: settings))
+        return try encoder.encode(make(devices: devices, settings: settings, bridges: bridges))
     }
 
     public static func load(_ data: Data) throws -> PortableCopy {
@@ -157,10 +189,22 @@ public enum PortableTransfer {
         let user = Validation.trimmed(copy.user)
         if !host.isEmpty { settings.host = host }
         if !user.isEmpty { settings.sshUser = user }
-        let devices: [Device]
+        var bridges = mergedBridges(copy, into: state.bridges, settings: settings, mode: mode)
+        if let first = bridges.first {
+            settings.host = first.host
+            settings.sshUser = first.sshUser
+            settings.sshKeyPath = first.sshKeyPath
+            settings.sshPort = first.sshPort
+            settings.connectTimeoutSeconds = first.connectTimeoutSeconds
+        }
+        var devices: [Device]
         switch mode {
         case .replace:
-            devices = copy.devices
+            devices = copy.devices.map { device in
+                var copy = device
+                copy.bridgeID = remap(copy.bridgeID, bridges: bridges, fallback: bridges.first?.id)
+                return copy
+            }
             if let favorite = settings.favoriteDeviceID, !devices.contains(where: { $0.id == favorite }) {
                 settings.favoriteDeviceID = nil
             }
@@ -169,9 +213,70 @@ public enum PortableTransfer {
             let newcomers = copy.devices.filter { device in
                 guard let mac = Validation.normalizedMAC(device.macAddress) else { return false }
                 return !existing.contains(mac)
+            }.map { device in
+                var copy = device
+                copy.bridgeID = remap(copy.bridgeID, bridges: bridges, fallback: bridges.first?.id)
+                return copy
             }
             devices = state.devices + newcomers
         }
-        return PersistedState(devices: devices, settings: settings)
+        BridgeList.assignMissingIDs(devices: &devices, bridges: bridges)
+        return PersistedState(devices: devices, settings: settings, bridges: bridges)
+    }
+
+    /// Keeps a login key already on this Mac when the host, user, and port match. A file never supplies a key.
+    private static func mergedBridges(
+        _ copy: PortableCopy,
+        into existing: [Bridge],
+        settings: BridgeSettings,
+        mode: ImportMode
+    ) -> [Bridge] {
+        if copy.bridges.isEmpty {
+            var carried = settings
+            if !Validation.trimmed(copy.host).isEmpty { carried.host = copy.host }
+            if !Validation.trimmed(copy.user).isEmpty { carried.sshUser = copy.user }
+            if existing.count <= 1 {
+                return BridgeList.reconcile(bridges: existing, settings: carried)
+            }
+            let incoming = Bridge(host: carried.host, sshUser: carried.sshUser, sshPort: carried.sshPort)
+            if let match = existing.first(where: { $0.sameEndpoint(as: incoming) }) {
+                return existing.map { bridge in
+                    guard bridge.id == match.id else { return bridge }
+                    var copy = bridge
+                    copy.name = bridge.name
+                    return copy
+                }
+            }
+            return existing + [incoming]
+        }
+        let imported: [Bridge] = copy.bridges.map { item in
+            let match = existing.first {
+                $0.sameEndpoint(as: Bridge(host: item.host, sshUser: item.user, sshPort: item.sshPort))
+            }
+            return Bridge(
+                id: match?.id ?? item.id,
+                name: item.name,
+                host: item.host,
+                sshUser: item.user,
+                sshKeyPath: match?.sshKeyPath ?? "",
+                sshPort: item.sshPort,
+                connectTimeoutSeconds: item.connectTimeoutSeconds
+            )
+        }
+        switch mode {
+        case .replace:
+            return imported
+        case .add:
+            var merged = existing
+            for bridge in imported where !merged.contains(where: { $0.id == bridge.id || $0.sameEndpoint(as: bridge) }) {
+                merged.append(bridge)
+            }
+            return merged
+        }
+    }
+
+    private static func remap(_ id: UUID?, bridges: [Bridge], fallback: UUID?) -> UUID? {
+        if let id, bridges.contains(where: { $0.id == id }) { return id }
+        return fallback
     }
 }

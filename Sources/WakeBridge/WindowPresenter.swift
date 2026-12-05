@@ -240,6 +240,7 @@ private final class TitlebarChrome: NSView {
 struct AppWindowView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showAdd = false
+    @State private var showBridgeList = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -255,6 +256,12 @@ struct AppWindowView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(model.interfaceScheme)
+        .sheet(isPresented: bridgeEditorPresented) {
+            if let id = model.bridgeToEdit, let bridge = model.bridges.first(where: { $0.id == id }) {
+                BridgeEditorView(bridge: bridge)
+                    .environmentObject(model)
+            }
+        }
         .sheet(isPresented: $showAdd) {
             DeviceEditorView(device: nil, title: "Add Device") { device in
                 model.addDevice(device)
@@ -277,6 +284,66 @@ struct AppWindowView: View {
         .accessibilityElement(children: .contain)
     }
 
+    private var bridgeEditorPresented: Binding<Bool> {
+        Binding(
+            get: { model.bridgeToEdit != nil },
+            set: { if !$0 { model.bridgeToEdit = nil } }
+        )
+    }
+
+    @ViewBuilder
+    private var bridgeSummary: some View {
+        if BridgeList.showsChooser(model.bridges) {
+            Button {
+                showBridgeList = true
+            } label: {
+                HStack(spacing: 4) {
+                    Text("\(model.bridges.count) bridges")
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: true, vertical: false)
+            .popover(isPresented: $showBridgeList, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(model.bridges) { bridge in
+                        Button {
+                            showBridgeList = false
+                            model.section = .settings
+                            model.bridgeToEdit = bridge.id
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bridge.title)
+                                    .lineLimit(1)
+                                Text("\(bridge.address) · \(model.bridgeStatus(bridge))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(8)
+                .frame(width: 280)
+            }
+        } else {
+            Text(model.bridgeAddress)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .layoutPriority(-1)
+        }
+    }
+
     private func controlRow(compact: Bool) -> some View {
         HStack(spacing: 10) {
             Picker("Section", selection: sectionBinding) {
@@ -286,12 +353,7 @@ struct AppWindowView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize(horizontal: true, vertical: false)
-            Text(model.bridgeAddress)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(-1)
+            bridgeSummary
             Spacer(minLength: 8)
             if model.section == .devices {
                 if compact {

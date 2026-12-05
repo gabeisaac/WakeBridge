@@ -158,6 +158,44 @@ struct WakeChoicesTests {
         #expect(OpenLink.message("not a link") != nil)
     }
 
+    @Test func aSavedBridgeBecomesTheFirstBridge() {
+        var settings = sampleSettings()
+        settings.sshKeyPath = "/tmp/id_ed25519"
+        let device = sampleDevice()
+        let adopted = BridgeList.adopt(devices: [device], bridges: [], settings: settings)
+        #expect(adopted.changed)
+        #expect(adopted.bridges.count == 1)
+        #expect(adopted.bridges[0].host == "bridge.example")
+        #expect(adopted.bridges[0].sshUser == "wake")
+        #expect(adopted.bridges[0].sshKeyPath == "/tmp/id_ed25519")
+        #expect(adopted.devices[0].bridgeID == adopted.bridges[0].id)
+        let again = BridgeList.adopt(devices: adopted.devices, bridges: adopted.bridges, settings: settings)
+        #expect(!again.changed)
+    }
+
+    @Test func theMenuBarStaysQuietWhenAComputerIsOffline() {
+        #expect(!MenuBarAttention.showsFailure(enabled: false, anyComputerFailed: true))
+        #expect(MenuBarAttention.showsFailure(enabled: true, anyComputerFailed: true))
+        #expect(!MenuBarAttention.showsFailure(enabled: true, anyComputerFailed: false))
+        #expect(!BridgeSettings().showOfflineInMenuBar)
+    }
+
+    @Test func theSameBridgeCannotBeAddedTwice() {
+        let home = Bridge(name: "Home", host: "bridge.example", sshUser: "wake", sshPort: 22)
+        let copy = Bridge(name: "Office", host: "Bridge.Example", sshUser: "wake", sshPort: 22)
+        #expect(BridgeList.isDuplicate(copy, in: [home]))
+        let otherPort = Bridge(host: "bridge.example", sshUser: "wake", sshPort: 2222)
+        #expect(!BridgeList.isDuplicate(otherPort, in: [home]))
+        #expect(BridgeList.showsChooser([home, otherPort]))
+        #expect(!BridgeList.showsChooser([home]))
+    }
+
+    @Test func removingABridgeNamesItsComputers() {
+        #expect(BridgeList.removalTitle(name: "Home", computers: 0) == "Remove Home?")
+        #expect(BridgeList.removalTitle(name: "Home", computers: 1) == "Remove Home and its computer?")
+        #expect(BridgeList.removalTitle(name: "Home", computers: 3) == "Remove Home and its 3 computers?")
+    }
+
     @Test func lockedBroadcastIsLeftAlone() async {
         let listing = "2: eth0    inet 192.168.0.10/24 brd 192.168.0.200 scope global eth0\n"
         let ssh = MockSSH([offlinePing(), bridgeAddresses(listing), wakeSent(), onlinePing()])
