@@ -135,11 +135,13 @@ struct PhoneRootView: View {
                 .italic()
             Spacer(minLength: 8)
             if model.section == 0 {
-                if !model.devices.isEmpty {
-                    Button("Refresh") { model.refreshQuietly() }
-                    Button("Wake All") { model.wakeAll() }
+                HStack(spacing: 6) {
+                    if !model.devices.isEmpty {
+                        BrandBarButton(title: "Refresh") { model.refreshQuietly() }
+                        BrandBarButton(title: "Wake All") { model.wakeAll() }
+                    }
+                    BrandBarButton(title: "Add") { editor = Editor(device: nil) }
                 }
-                Button("Add") { editor = Editor(device: nil) }
             }
         }
         .font(.body.weight(.semibold))
@@ -412,15 +414,24 @@ struct PhoneRootView: View {
                 Button("Open") { model.openOffered() }
                     .buttonStyle(.bordered)
             }
-            Button(phase.isWorking ? "Stop" : "Wake") {
+            Button {
                 if phase.isWorking {
                     model.stop(device.id)
                 } else {
                     model.wake(device)
                 }
+            } label: {
+                Text(phase.isWorking ? "Stop" : "Wake")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background {
+                        Capsule()
+                            .fill(phase.isWorking ? AnyShapeStyle(Color(uiColor: .systemGray)) : AnyShapeStyle(ShrimpGradient.fill))
+                    }
             }
-                .buttonStyle(.borderedProminent)
-                .tint(phase.isWorking ? .gray : .orange)
+            .buttonStyle(.plain)
         }
         .padding(.vertical, 4)
     }
@@ -475,6 +486,7 @@ struct PhoneRootView: View {
                     SecureField("SSH password", text: $password)
                     Button(connectionTitle) { model.connect(password: password) }
                         .disabled(connectionIsRunning)
+                    connectionNote
                     Text("The bridge stays on and wakes the other computers. A password is used once to create a login key and is not saved. If wakeonlan is missing, Connect installs it. Connect over Tailscale, or from the same network.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -496,6 +508,7 @@ struct PhoneRootView: View {
                         Spacer(minLength: 12)
                         Button("Reconnect") { editingBridge = true }
                     }
+                    connectionNote
                 }
             } header: {
                 Text(BridgeList.showsChooser(model.bridges) ? "Bridges" : "Bridge")
@@ -572,12 +585,6 @@ struct PhoneRootView: View {
                 Text("Transfer")
             } footer: {
                 Text("Saves the computers and the bridges. The login keys stay on this iPhone. A file that contains a private key is refused.")
-            }
-            if let text = connectionText {
-                Section {
-                    Text(text)
-                        .foregroundStyle(connectionIsFailure ? .red : .primary)
-                }
             }
         }
         .onChange(of: model.connection) { _, state in
@@ -658,6 +665,16 @@ struct PhoneRootView: View {
         guard let pendingImport else { return }
         model.importPortable(pendingImport, mode: mode)
         self.pendingImport = nil
+    }
+
+    @ViewBuilder
+    private var connectionNote: some View {
+        if let text = connectionText {
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(connectionIsFailure ? Color.red : Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var connectionText: String? {
@@ -937,6 +954,26 @@ private struct PhoneStatus: View {
     }
 }
 
+private struct BrandBarButton: View {
+    var title: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background {
+                    Capsule()
+                        .fill(Color.white.opacity(0.22))
+                }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 enum ShrimpGradient {
     static let purple = Color(red: 0x85 / 255, green: 0x59 / 255, blue: 0xA5 / 255)
     static let teal = Color(red: 0x59 / 255, green: 0xA5 / 255, blue: 0x9A / 255)
@@ -1022,6 +1059,17 @@ private struct PhoneBridgeEditor: View {
                     SecureField("SSH password", text: $password)
                     Button(model.connection == .running ? "Connecting…" : "Connect") { connect() }
                         .disabled(model.connection == .running || !canConnect)
+                    if case .success(let message) = model.connection {
+                        Text(message)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if case .failure(let message) = model.connection {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } footer: {
                     Text("A password is used once to create a login key and is not saved. If wakeonlan is missing, Connect installs it.")
                 }
@@ -1037,12 +1085,6 @@ private struct PhoneBridgeEditor: View {
                     Section {
                         Text(saveError).foregroundStyle(.red)
                     }
-                }
-                if case .success(let message) = model.connection {
-                    Section { Text(message) }
-                }
-                if case .failure(let message) = model.connection {
-                    Section { Text(message).foregroundStyle(.red) }
                 }
                 if model.bridges.contains(where: { $0.id == draft.id }) {
                     Section {
