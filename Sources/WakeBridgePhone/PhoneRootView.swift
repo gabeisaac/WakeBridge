@@ -124,15 +124,26 @@ struct PhoneRootView: View {
     @State private var showForgetLogin = false
     @State private var showBridgeChooser = false
     @State private var iconTarget: Device?
+    @State private var showAbout = false
 
     /// The bar under the title. Dark keeps the near-black used on the Mac. Light uses a gray so it stays separate from the white page.
     private var brandBar: some View {
         HStack(spacing: 7) {
-            Image(systemName: "bolt.horizontal.circle")
-                .font(.system(size: 16, weight: .medium))
-            Text("WakeBridge")
-                .font(.system(size: 16, weight: .semibold))
-                .italic()
+            Button {
+                showAbout = true
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "bolt.horizontal.circle")
+                        .font(.system(size: 16, weight: .medium))
+                    Text("WakeBridge")
+                        .font(.system(size: 16, weight: .semibold))
+                        .italic()
+                }
+                .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("WakeBridge")
+            .accessibilityHint("About and how to use WakeBridge")
             Spacer(minLength: 8)
             if model.section == 0 {
                 HStack(spacing: 6) {
@@ -256,6 +267,9 @@ struct PhoneRootView: View {
             }
         }
         .onAppear { model.refreshQuietly() }
+        .sheet(isPresented: $showAbout) {
+            AboutGuide()
+        }
         .confirmationDialog(
             WakeSelection.wakeAllConfirmationTitle(for: model.wakeAllTargets),
             isPresented: Binding(get: { model.pendingWakeAll }, set: { model.pendingWakeAll = $0 }),

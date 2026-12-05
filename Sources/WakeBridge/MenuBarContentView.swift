@@ -47,18 +47,29 @@ struct MenuBarContentView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 7) {
-                Image(systemName: "bolt.horizontal.circle")
-                    .font(.system(size: 16, weight: .medium))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("WakeBridge")
-                        .font(.system(size: 16, weight: .semibold))
-                        .italic()
-                    Text(model.bridgeAddress)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                Button {
+                    GuideRequest.shared.isPresented = true
+                    WindowPresenter.shared.show(model.section, model: model)
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "bolt.horizontal.circle")
+                            .font(.system(size: 16, weight: .medium))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("WakeBridge")
+                                .font(.system(size: 16, weight: .semibold))
+                                .italic()
+                            Text(model.bridgeAddress)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    .foregroundStyle(.primary)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("WakeBridge")
+                .accessibilityHint("About and how to use WakeBridge")
                 Spacer(minLength: 8)
                 UpdateOfferButton(placement: .menu)
             }

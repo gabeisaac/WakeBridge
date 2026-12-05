@@ -116,6 +116,29 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
             container.addSubview(chrome, positioned: .below, relativeTo: container.subviews.first)
         }
         installUpdateButton(in: container)
+        installTitleButton(in: container)
+    }
+
+    /// The title sits over the gradient, in the same place the drawn title used to be, and opens the guide.
+    private func installTitleButton(in container: NSView) {
+        let host: ClearHostingView<WakeBridgeTitleButton>
+        if let existing = container.subviews.compactMap({ $0 as? ClearHostingView<WakeBridgeTitleButton> }).first {
+            host = existing
+        } else {
+            host = ClearHostingView(rootView: WakeBridgeTitleButton())
+            host.translatesAutoresizingMaskIntoConstraints = true
+            host.autoresizingMask = [.maxXMargin, .minYMargin, .maxYMargin]
+            container.addSubview(host)
+        }
+        host.layoutSubtreeIfNeeded()
+        let fitted = host.fittingSize
+        let width = min(max(fitted.width, 120), max(container.bounds.width * 0.55, 120))
+        let height = min(max(fitted.height, 22), max(container.bounds.height - 4, 22))
+        host.setFrameSize(NSSize(width: width, height: height))
+        host.setFrameOrigin(NSPoint(
+            x: 78,
+            y: (container.bounds.height - height) / 2
+        ))
     }
 
     private func watchForUpdates() {
@@ -171,7 +194,7 @@ private final class ClearHostingView<Content: View>: NSHostingView<Content> {
     override var isOpaque: Bool { false }
 }
 
-/// The window's title bar: ShrimpWeb gradient, white title, and a shallow bevel.
+/// The window's title bar gradient. The title is a button laid on top of it.
 private final class TitlebarChrome: NSView {
     override var isOpaque: Bool { false }
 
@@ -198,47 +221,40 @@ private final class TitlebarChrome: NSView {
             )
         }
 
-        let title = NSAttributedString(
-            string: "WakeBridge",
-            attributes: [
-                .font: Self.titleFont,
-                .foregroundColor: NSColor.white
-            ]
-        )
-        let titleSize = title.size()
-        let iconSide: CGFloat = 16
-        let gap: CGFloat = 7
-        let originX: CGFloat = 78
-        let iconRect = NSRect(
-            x: originX,
-            y: (bounds.height - iconSide) / 2,
-            width: iconSide,
-            height: iconSide
-        )
-        if let symbol = NSImage(systemSymbolName: "bolt.horizontal.circle", accessibilityDescription: "WakeBridge") {
-            let configuration = NSImage.SymbolConfiguration(pointSize: iconSide, weight: .medium)
-                .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
-            let icon = symbol.withSymbolConfiguration(configuration) ?? symbol
-            icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1)
-        }
-        title.draw(in: NSRect(
-            x: originX + iconSide + gap,
-            y: (bounds.height - titleSize.height) / 2 - 0.5,
-            width: titleSize.width,
-            height: titleSize.height
-        ))
         context.restoreGState()
     }
+}
 
-    private static let titleFont: NSFont = {
-        let base = NSFont.systemFont(ofSize: 16, weight: .semibold)
-        let descriptor = base.fontDescriptor.withSymbolicTraits(.italic)
-        return NSFont(descriptor: descriptor, size: 16) ?? base
-    }()
+/// The window title. Tapping it opens the guide.
+private struct WakeBridgeTitleButton: View {
+    var body: some View {
+        Button {
+            GuideRequest.shared.isPresented = true
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "bolt.horizontal.circle")
+                    .font(.system(size: 16, weight: .medium))
+                Text("WakeBridge")
+                    .font(.system(size: 16, weight: .semibold).italic())
+            }
+            .foregroundStyle(.white)
+        }
+        .buttonStyle(.plain)
+        .help("About WakeBridge")
+        .accessibilityLabel("WakeBridge")
+        .accessibilityHint("About and how to use WakeBridge")
+    }
+}
+
+@MainActor
+final class GuideRequest: ObservableObject {
+    static let shared = GuideRequest()
+    @Published var isPresented = false
 }
 
 struct AppWindowView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var guide = GuideRequest.shared
     @State private var showAdd = false
     @State private var showBridgeList = false
 
@@ -256,6 +272,9 @@ struct AppWindowView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(model.interfaceScheme)
+        .sheet(isPresented: $guide.isPresented) {
+            AboutGuide()
+        }
         .sheet(isPresented: bridgeEditorPresented) {
             if let id = model.bridgeToEdit, let bridge = model.bridges.first(where: { $0.id == id }) {
                 BridgeEditorView(bridge: bridge)
