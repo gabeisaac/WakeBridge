@@ -27,6 +27,7 @@ struct DeviceDraft: Equatable {
     var onlineKind: PhoneOnlineKind
     var onlinePort: Int
     var openWhenOnline: String
+    var icon: String
 
     init() {
         name = ""
@@ -39,6 +40,7 @@ struct DeviceDraft: Equatable {
         onlineKind = .any
         onlinePort = 3389
         openWhenOnline = ""
+        icon = DeviceIcon.pc.rawValue
     }
 
     init(device: Device) {
@@ -50,6 +52,7 @@ struct DeviceDraft: Equatable {
         includeInWakeAll = device.includeInWakeAll
         lockBroadcast = device.lockBroadcast
         openWhenOnline = device.openWhenOnline
+        icon = device.icon
         switch device.onlineCheck {
         case .any:
             onlineKind = .any
@@ -96,7 +99,8 @@ struct DeviceDraft: Equatable {
             includeInWakeAll: includeInWakeAll,
             lockBroadcast: lockBroadcast,
             onlineCheck: onlineCheck,
-            openWhenOnline: Validation.trimmed(openWhenOnline)
+            openWhenOnline: Validation.trimmed(openWhenOnline),
+            icon: DeviceIcon.symbol(for: icon)
         )
     }
 }
@@ -114,6 +118,7 @@ struct PhoneRootView: View {
     @State private var showImportChoice = false
     @State private var pendingDelete: Device?
     @State private var showForgetLogin = false
+    @State private var iconTarget: Device?
 
     /// The bar under the title. Dark keeps the near-black used on the Mac. Light uses a gray so it stays separate from the white page.
     private var brandBar: some View {
@@ -258,6 +263,23 @@ struct PhoneRootView: View {
                 model.transferMessage = "Couldn't read that file."
             }
         }
+        .sheet(item: $iconTarget) { device in
+            NavigationStack {
+                DeviceIconPicker(selected: device.icon) { picked in
+                    var copy = device
+                    copy.icon = picked.rawValue
+                    model.updateDevice(copy)
+                    iconTarget = nil
+                }
+                .navigationTitle("Icon")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { iconTarget = nil }
+                    }
+                }
+            }
+        }
         .sheet(item: $exportFile) { file in
             ShareLink(item: file.url) {
                 Text("Share WakeBridge.json")
@@ -301,6 +323,14 @@ struct PhoneRootView: View {
     private func deviceRow(_ device: Device) -> some View {
         let phase = model.phase(for: device.id)
         return HStack(spacing: 12) {
+            Button {
+                iconTarget = device
+            } label: {
+                DeviceIconTile(icon: device.icon, size: 16)
+                    .frame(width: 30, height: 30)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Change icon")
             PhoneStatus(phase: phase)
             Button {
                 model.setFavorite(device.id)
@@ -598,6 +628,7 @@ private struct PhoneDeviceForm: View {
     @State private var onlineKind: PhoneOnlineKind
     @State private var onlinePort: Int
     @State private var openWhenOnline: String
+    @State private var icon: String
     @State private var showErrors = false
     @State private var showDeleteConfirm = false
 
@@ -618,6 +649,7 @@ private struct PhoneDeviceForm: View {
         _onlineKind = State(initialValue: draft.onlineKind)
         _onlinePort = State(initialValue: draft.onlinePort)
         _openWhenOnline = State(initialValue: draft.openWhenOnline)
+        _icon = State(initialValue: draft.icon)
         deviceID = device?.id ?? UUID()
         isNew = device == nil
         self.onSave = onSave
@@ -631,6 +663,18 @@ private struct PhoneDeviceForm: View {
                     Text(message)
                         .foregroundStyle(.red)
                 }
+            }
+            Section {
+                NavigationLink {
+                    DeviceIconChooser(icon: $icon)
+                } label: {
+                    HStack(spacing: 12) {
+                        DeviceIconTile(icon: icon, size: 16)
+                            .frame(width: 30, height: 30)
+                        Text(DeviceIcon.title(for: icon))
+                    }
+                }
+                .accessibilityLabel("Icon, \(DeviceIcon.title(for: icon))")
             }
             Section {
                 TextField("Name", text: $name)
@@ -718,6 +762,7 @@ private struct PhoneDeviceForm: View {
         draft.onlineKind = onlineKind
         draft.onlinePort = onlinePort
         draft.openWhenOnline = openWhenOnline
+        draft.icon = icon
         return draft
     }
 
@@ -729,6 +774,20 @@ private struct PhoneDeviceForm: View {
         showErrors = true
         guard let device = draft.makeDevice(id: deviceID) else { return }
         onSave(device)
+    }
+}
+
+private struct DeviceIconChooser: View {
+    @Binding var icon: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        DeviceIconPicker(selected: icon) { picked in
+            icon = picked.rawValue
+            dismiss()
+        }
+        .navigationTitle("Icon")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

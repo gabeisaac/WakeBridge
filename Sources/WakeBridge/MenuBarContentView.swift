@@ -89,7 +89,8 @@ struct MenuBarContentView: View {
                             MenuRow(
                                 title: device.name,
                                 subtitle: phase.detail,
-                                phase: phase
+                                phase: phase,
+                                icon: device.icon
                             ) {
                                 if phase.isWorking {
                                     model.stop(device.id)
@@ -132,6 +133,7 @@ private struct MenuRow: View {
     var subtitle: String?
     var systemImage: String?
     var phase: DevicePhase?
+    var icon: String? = nil
     var isEnabled: Bool = true
     var helpText: String = ""
     var action: () -> Void
@@ -143,6 +145,9 @@ private struct MenuRow: View {
             HStack(alignment: .center, spacing: 8) {
                 if let phase {
                     StatusDot(phase: phase)
+                    if let icon {
+                        DeviceGlyph(icon: icon, size: 13)
+                    }
                 } else if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 12, weight: .medium))

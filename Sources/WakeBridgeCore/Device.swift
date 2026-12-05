@@ -59,6 +59,7 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
     public var lockBroadcast: Bool
     public var onlineCheck: OnlineCheck
     public var openWhenOnline: String
+    public var icon: String
 
     public static let defaultBroadcast = "192.168.0.255"
     public static let defaultTimeoutSeconds = 90
@@ -73,7 +74,8 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         includeInWakeAll: Bool = true,
         lockBroadcast: Bool = false,
         onlineCheck: OnlineCheck = .any,
-        openWhenOnline: String = ""
+        openWhenOnline: String = "",
+        icon: String = DeviceIcon.pc.rawValue
     ) {
         self.id = id
         self.name = name
@@ -85,6 +87,7 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         self.lockBroadcast = lockBroadcast
         self.onlineCheck = onlineCheck
         self.openWhenOnline = openWhenOnline
+        self.icon = icon
     }
 
     public init(from decoder: Decoder) throws {
@@ -99,6 +102,7 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         lockBroadcast = try container.decodeIfPresent(Bool.self, forKey: .lockBroadcast) ?? false
         onlineCheck = try container.decodeIfPresent(OnlineCheck.self, forKey: .onlineCheck) ?? .any
         openWhenOnline = try container.decodeIfPresent(String.self, forKey: .openWhenOnline) ?? ""
+        icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? DeviceIcon.pc.rawValue
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -113,6 +117,7 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         try container.encode(lockBroadcast, forKey: .lockBroadcast)
         try container.encode(onlineCheck, forKey: .onlineCheck)
         try container.encode(openWhenOnline, forKey: .openWhenOnline)
+        try container.encode(icon, forKey: .icon)
     }
 
     /// The device seeded on the first launch.
@@ -135,5 +140,6 @@ public struct Device: Identifiable, Codable, Equatable, Sendable {
         case lockBroadcast
         case onlineCheck
         case openWhenOnline
+        case icon
     }
 }

@@ -26,6 +26,7 @@ struct DeviceDraft: Equatable {
     var onlineKind: OnlineKind
     var onlinePort: Int
     var openWhenOnline: String
+    var icon: String
 
     init() {
         name = ""
@@ -38,6 +39,7 @@ struct DeviceDraft: Equatable {
         onlineKind = .any
         onlinePort = 3389
         openWhenOnline = ""
+        icon = DeviceIcon.pc.rawValue
     }
 
     init(device: Device) {
@@ -49,6 +51,7 @@ struct DeviceDraft: Equatable {
         includeInWakeAll = device.includeInWakeAll
         lockBroadcast = device.lockBroadcast
         openWhenOnline = device.openWhenOnline
+        icon = device.icon
         switch device.onlineCheck {
         case .any:
             onlineKind = .any
@@ -95,7 +98,8 @@ struct DeviceDraft: Equatable {
             includeInWakeAll: includeInWakeAll,
             lockBroadcast: lockBroadcast,
             onlineCheck: onlineCheck,
-            openWhenOnline: Validation.trimmed(openWhenOnline)
+            openWhenOnline: Validation.trimmed(openWhenOnline),
+            icon: DeviceIcon.symbol(for: icon)
         )
     }
 }
@@ -103,6 +107,7 @@ struct DeviceDraft: Equatable {
 struct DeviceEditorView: View {
     @State private var draft: DeviceDraft
     @State private var showErrors = false
+    @State private var showIconPicker = false
 
     private let deviceID: UUID
     private let title: String
@@ -119,10 +124,37 @@ struct DeviceEditorView: View {
     }
 
     var body: some View {
-        ScrollView {
-            form
+        Group {
+            if showIconPicker {
+                iconChooser
+            } else {
+                ScrollView {
+                    form
+                }
+            }
         }
         .frame(width: 480, height: 560)
+    }
+
+    /// Shown in place of the form. A popover from this sheet does not appear.
+    private var iconChooser: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Button("Back") { showIconPicker = false }
+                Spacer(minLength: 8)
+                DeviceIconTile(icon: draft.icon, size: 16)
+                    .frame(width: 28, height: 28)
+                Text(DeviceIcon.title(for: draft.icon))
+                    .font(.headline)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            DeviceIconPicker(selected: draft.icon) { picked in
+                draft.icon = picked.rawValue
+                showIconPicker = false
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     private var form: some View {
@@ -130,6 +162,7 @@ struct DeviceEditorView: View {
             Text(title)
                 .font(.title2.weight(.semibold))
 
+            iconRow
             field("Name", text: $draft.name, error: visible(draft.nameError), prompt: "Office PC")
             field(
                 "MAC address",
@@ -213,6 +246,23 @@ struct DeviceEditorView: View {
             }
         }
         .padding(20)
+    }
+
+    private var iconRow: some View {
+        HStack(spacing: 10) {
+            DeviceIconTile(icon: draft.icon, size: 16)
+                .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Icon")
+                    .font(.headline)
+                Text(DeviceIcon.title(for: draft.icon))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button("Choose") { showIconPicker = true }
+                .help("Choose the icon shown beside this computer.")
+        }
     }
 
     private func visible(_ error: String?) -> String? {

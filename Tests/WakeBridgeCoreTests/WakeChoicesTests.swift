@@ -83,6 +83,20 @@ struct WakeChoicesTests {
         #expect(!device.lockBroadcast)
         #expect(device.onlineCheck == .any)
         #expect(device.openWhenOnline.isEmpty)
+        #expect(device.icon == DeviceIcon.pc.rawValue)
+    }
+
+    @Test func deviceIconRoundTripsAndUnknownSymbolsStayStored() throws {
+        var device = sampleDevice()
+        device.icon = DeviceIcon.laptop.rawValue
+        let loaded = try JSONDecoder().decode(Device.self, from: JSONEncoder().encode(device))
+        #expect(loaded.icon == "laptopcomputer")
+
+        let unknown = #"{"name":"Office","macAddress":"aa:bb:cc:dd:ee:ff","ipAddress":"192.168.1.10","icon":"not-a-symbol"}"#
+        let odd = try JSONDecoder().decode(Device.self, from: Data(unknown.utf8))
+        #expect(odd.icon == "not-a-symbol")
+        #expect(DeviceIcon.resolve(odd.icon) == .pc)
+        #expect(DeviceIcon.resolve("") == .pc)
     }
 
     @Test func pingAndPortChecksNameTheProbe() throws {

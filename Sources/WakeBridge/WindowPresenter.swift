@@ -91,7 +91,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
         window.setContentSize(NSSize(width: 780, height: 700))
-        window.minSize = NSSize(width: 680, height: 520)
+        window.minSize = NSSize(width: 480, height: 520)
         window.center()
         watchForUpdates()
         return window
@@ -107,7 +107,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Paints only the system title bar. The tabs and device header stay below it.
+    /// Paints only the system title bar. The section bar stays in the content below it.
     private func installTitlebar(on window: NSWindow) {
         guard let container = titlebarContainer(for: window) else { return }
         if !container.subviews.contains(where: { $0 is TitlebarChrome }) {
@@ -239,20 +239,11 @@ private final class TitlebarChrome: NSView {
 
 struct AppWindowView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var showAdd = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Section", selection: sectionBinding) {
-                Text("Devices").tag(AppSection.devices)
-                Text("Settings").tag(AppSection.settings)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity)
-            .background(sectionBarColor)
+            controlBar
             updateFailure
             switch model.section {
             case .devices:
@@ -264,6 +255,90 @@ struct AppWindowView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(model.interfaceScheme)
+        .sheet(isPresented: $showAdd) {
+            DeviceEditorView(device: nil, title: "Add Device") { device in
+                model.addDevice(device)
+                showAdd = false
+            } onCancel: {
+                showAdd = false
+            }
+        }
+    }
+
+    /// Devices and Settings share the row with Refresh and Add. A narrow window keeps the words as icons so the address can shrink instead of the window refusing to.
+    private var controlBar: some View {
+        GeometryReader { proxy in
+            controlRow(compact: proxy.size.width < 600)
+                .padding(.horizontal, 16)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .frame(height: 44)
+        .background(sectionBarColor)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func controlRow(compact: Bool) -> some View {
+        HStack(spacing: 10) {
+            Picker("Section", selection: sectionBinding) {
+                Text("Devices").tag(AppSection.devices)
+                Text("Settings").tag(AppSection.settings)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize(horizontal: true, vertical: false)
+            Text(model.bridgeAddress)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .layoutPriority(-1)
+            Spacer(minLength: 8)
+            if model.section == .devices {
+                if compact {
+                    compactActions
+                } else {
+                    labeledActions
+                }
+            }
+        }
+    }
+
+    private var labeledActions: some View {
+        HStack(spacing: 8) {
+            Button("Refresh", action: refresh)
+                .help("Checks which computers are on. Does not wake them.")
+                .disabled(model.devices.isEmpty)
+            Button("Add Device", action: addDevice)
+                .help("Add a computer for the bridge to wake.")
+                .keyboardShortcut("n", modifiers: .command)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var compactActions: some View {
+        HStack(spacing: 8) {
+            Button(action: refresh) {
+                Image(systemName: "arrow.clockwise")
+            }
+            .help("Checks which computers are on. Does not wake them.")
+            .accessibilityLabel("Refresh")
+            .disabled(model.devices.isEmpty)
+            Button(action: addDevice) {
+                Image(systemName: "plus")
+            }
+            .help("Add a computer for the bridge to wake.")
+            .accessibilityLabel("Add Device")
+            .keyboardShortcut("n", modifiers: .command)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func refresh() {
+        model.refreshAllQuietly()
+    }
+
+    private func addDevice() {
+        showAdd = true
     }
 
     @ObservedObject private var updater = MacUpdater.shared

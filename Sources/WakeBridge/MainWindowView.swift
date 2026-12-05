@@ -2,15 +2,16 @@ import SwiftUI
 import WakeBridgeCore
 
 private enum EditorRoute: Identifiable {
-    case add
     case edit(Device)
 
     var id: String {
+        deviceID.uuidString
+    }
+
+    var deviceID: UUID {
         switch self {
-        case .add:
-            return "add"
         case .edit(let device):
-            return device.id.uuidString
+            return device.id
         }
     }
 }
@@ -20,10 +21,10 @@ struct MainWindowView: View {
     @State private var editor: EditorRoute?
     @State private var pendingDelete: Device?
     @State private var selection: UUID?
+    @State private var iconDevice: Device?
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             if let issue = model.hostKeyIssue {
                 hostKeyBanner(issue)
             }
@@ -46,13 +47,6 @@ struct MainWindowView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(item: $editor) { route in
             switch route {
-            case .add:
-                DeviceEditorView(device: nil, title: "Add Device") { device in
-                    model.addDevice(device)
-                    editor = nil
-                } onCancel: {
-                    editor = nil
-                }
             case .edit(let device):
                 DeviceEditorView(device: device, title: "Edit Device") { updated in
                     model.updateDevice(updated)
@@ -61,6 +55,26 @@ struct MainWindowView: View {
                     editor = nil
                 }
             }
+        }
+        .sheet(item: $iconDevice) { device in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Icon")
+                        .font(.title2.weight(.semibold))
+                    Spacer()
+                    Button("Cancel") { iconDevice = nil }
+                        .keyboardShortcut(.cancelAction)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                DeviceIconPicker(selected: device.icon) { picked in
+                    var copy = device
+                    copy.icon = picked.rawValue
+                    model.updateDevice(copy)
+                    iconDevice = nil
+                }
+            }
+            .frame(width: 460, height: 480)
         }
         .confirmationDialog(
             "Remove \(pendingDelete?.name ?? "this device")?",
@@ -89,33 +103,6 @@ struct MainWindowView: View {
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
         )
-    }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Devices")
-                    .font(.title2.weight(.semibold))
-                Text(model.bridgeAddress)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            Spacer()
-            Button("Refresh") {
-                model.refreshAllQuietly()
-            }
-            .help("Checks which computers are on. Does not wake them.")
-            .disabled(model.devices.isEmpty)
-            Button("Add Device") {
-                editor = .add
-            }
-            .help("Add a computer for the bridge to wake.")
-            .keyboardShortcut("n", modifiers: .command)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
     }
 
     private func hostKeyBanner(_ issue: HostKeyIssue) -> some View {
@@ -167,6 +154,7 @@ struct MainWindowView: View {
                     phase: model.phase(for: device.id),
                     isFavorite: model.favoriteDevice?.id == device.id,
                     onFavorite: { model.setFavorite(device.id) },
+                    onChangeIcon: { iconDevice = device },
                     onWake: {
                         if model.phase(for: device.id).isWorking {
                             model.stop(device.id)
@@ -209,6 +197,7 @@ private struct DeviceListRow: View {
     var phase: DevicePhase
     var isFavorite: Bool
     var onFavorite: () -> Void
+    var onChangeIcon: () -> Void
     var onWake: () -> Void
     var onEdit: () -> Void
     var onDelete: () -> Void
@@ -216,6 +205,13 @@ private struct DeviceListRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             StatusDot(phase: phase)
+            Button(action: onChangeIcon) {
+                DeviceIconTile(icon: device.icon, size: 14)
+                    .frame(width: 26, height: 26)
+            }
+            .buttonStyle(.borderless)
+            .help("Change icon")
+            .accessibilityLabel("Change icon")
             Button(action: onFavorite) {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .symbolRenderingMode(.monochrome)
@@ -252,7 +248,7 @@ private struct DeviceListRow: View {
             .help("Remove \(device.name)")
         }
         .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private var detailColor: Color {
