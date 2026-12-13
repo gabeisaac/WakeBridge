@@ -117,6 +117,57 @@ public final class WakeEngine: @unchecked Sendable {
         _ = await publish(.failed(message), onUpdate)
     }
 
+    /// Pings the bridge's local network and returns the computers that answered with an Ethernet address.
+    public func discover(settings: BridgeSettings) async -> NetworkScanResult {
+        if let message = Validation.settingsMessage(settings) {
+            return NetworkScanResult(devices: [], summary: "", message: message)
+        }
+        let interfaces: [InterfaceAddress]
+        do {
+            let command = try CommandBuilder.interfaceAddresses(settings: settings)
+            let result = try await ssh.run(command)
+            guard result.exitCode == 0 else {
+                return NetworkScanResult(
+                    devices: [],
+                    summary: "",
+                    message: explained(SSHFailureFormatting.message(for: result), result, settings)
+                )
+            }
+            interfaces = LAN.parseAddresses(result.stdout)
+        } catch let error as InputError {
+            return NetworkScanResult(devices: [], summary: "", message: error.description)
+        } catch {
+            return NetworkScanResult(devices: [], summary: "", message: WakeCopy.couldNotRunSSH)
+        }
+        if Task.isCancelled {
+            return NetworkScanResult(devices: [], summary: "", message: nil)
+        }
+        let ranges = LAN.scanRanges(in: interfaces)
+        let hosts = ranges.flatMap(\.hosts)
+        let summary = ranges.map(\.label).joined(separator: ", ")
+        guard !hosts.isEmpty else {
+            return NetworkScanResult(devices: [], summary: "", message: "This bridge has no local network to scan.")
+        }
+        do {
+            let command = try CommandBuilder.neighborProbe(hosts: hosts, settings: settings)
+            let result = try await ssh.run(command)
+            guard result.exitCode == 0 else {
+                return NetworkScanResult(
+                    devices: [],
+                    summary: summary,
+                    message: explained(SSHFailureFormatting.message(for: result, missingCommand: "ip"), result, settings)
+                )
+            }
+            let devices = LAN.parseNeighbors(result.stdout, ranges: ranges)
+            let message = devices.isEmpty ? "No computers answered on \(summary)." : nil
+            return NetworkScanResult(devices: devices, summary: summary, message: message)
+        } catch let error as InputError {
+            return NetworkScanResult(devices: [], summary: summary, message: error.description)
+        } catch {
+            return NetworkScanResult(devices: [], summary: summary, message: WakeCopy.couldNotRunSSH)
+        }
+    }
+
     /// Asks whether the computer is online. Does not send a magic packet.
     public func refresh(device: Device, settings: BridgeSettings) async -> DevicePhase {
         if let message = Validation.settingsMessage(settings) ?? Validation.deviceMessage(device) {

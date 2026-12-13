@@ -74,3 +74,123 @@ public enum LAN {
         return (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]
     }
 }
+
+/// One computer the bridge found on its own local network.
+public struct DiscoveredDevice: Equatable, Sendable, Identifiable {
+    public var ipAddress: String
+    public var macAddress: String
+    public var broadcastAddress: String
+
+    public var id: String { macAddress }
+
+    public init(ipAddress: String, macAddress: String, broadcastAddress: String) {
+        self.ipAddress = ipAddress
+        self.macAddress = macAddress
+        self.broadcastAddress = broadcastAddress
+    }
+}
+
+/// The part of a local network a scan will ping.
+public struct ScanRange: Equatable, Sendable {
+    public var label: String
+    public var broadcast: String
+    public var hosts: [String]
+
+    public init(label: String, broadcast: String, hosts: [String]) {
+        self.label = label
+        self.broadcast = broadcast
+        self.hosts = hosts
+    }
+}
+
+public struct NetworkScanResult: Equatable, Sendable {
+    public var devices: [DiscoveredDevice]
+    public var summary: String
+    public var message: String?
+
+    public init(devices: [DiscoveredDevice], summary: String, message: String?) {
+        self.devices = devices
+        self.summary = summary
+        self.message = message
+    }
+}
+
+public extension LAN {
+    /// Enough for two home networks. A wider subnet is narrowed to the /24 the bridge is on.
+    static let maximumScanHosts = 512
+
+    /// Private networks only. Tailscale and loopback are left out, because wake packets stay on the local wire.
+    static func scanRanges(in interfaces: [InterfaceAddress]) -> [ScanRange] {
+        var ranges: [ScanRange] = []
+        var seen = Set<String>()
+        var remaining = maximumScanHosts
+        for interface in interfaces {
+            guard remaining > 0, isPrivate(interface.address), let range = hostRange(interface) else { continue }
+            guard seen.insert(range.label).inserted else { continue }
+            let hosts = Array(range.hosts.prefix(remaining))
+            guard !hosts.isEmpty else { continue }
+            remaining -= hosts.count
+            ranges.append(ScanRange(label: range.label, broadcast: range.broadcast, hosts: hosts))
+        }
+        return ranges
+    }
+
+    /// Reads `ip neigh`. Keeps addresses from the scan that have a real Ethernet address.
+    static func parseNeighbors(_ output: String, ranges: [ScanRange]) -> [DiscoveredDevice] {
+        let allowed = Set(ranges.flatMap(\.hosts))
+        var seen = Set<String>()
+        var found: [DiscoveredDevice] = []
+        for line in output.split(whereSeparator: \.isNewline) {
+            let parts = line.split(whereSeparator: \.isWhitespace).map(String.init)
+            guard let address = parts.first, allowed.contains(address),
+                  let marker = parts.firstIndex(of: "lladdr"),
+                  marker + 1 < parts.count,
+                  let mac = Validation.normalizedMAC(parts[marker + 1]) else {
+                continue
+            }
+            let state = parts.last ?? ""
+            if state == "FAILED" || state == "INCOMPLETE" { continue }
+            if mac == "ff:ff:ff:ff:ff:ff" || mac == "00:00:00:00:00:00" || mac.hasPrefix("01:00:5e") { continue }
+            guard seen.insert(mac).inserted else { continue }
+            let broadcast = ranges.first { $0.hosts.contains(address) }?.broadcast ?? Device.defaultBroadcast
+            found.append(DiscoveredDevice(ipAddress: address, macAddress: mac, broadcastAddress: broadcast))
+        }
+        return found.sorted { ipSort($0.ipAddress) < ipSort($1.ipAddress) }
+    }
+
+    private static func hostRange(_ interface: InterfaceAddress) -> ScanRange? {
+        guard let address = ipv4(interface.address), (8...32).contains(interface.prefix) else { return nil }
+        let prefix = max(interface.prefix, 24)
+        guard prefix < 32 else { return nil }
+        let mask = prefixMask(prefix)
+        let network = address & mask
+        let broadcast = network | ~mask
+        var hosts: [String] = []
+        var host = network &+ 1
+        while host < broadcast && hosts.count < maximumScanHosts {
+            if host != address {
+                hosts.append(format(host))
+            }
+            host &+= 1
+        }
+        return ScanRange(label: "\(format(network))/\(prefix)", broadcast: format(broadcast), hosts: hosts)
+    }
+
+    private static func isPrivate(_ address: String) -> Bool {
+        guard let value = ipv4(address) else { return false }
+        let first = value >> 24
+        let second = (value >> 16) & 0xff
+        if first == 10 { return true }
+        if first == 192 && second == 168 { return true }
+        if first == 172 && (16...31).contains(Int(second)) { return true }
+        return false
+    }
+
+    private static func format(_ value: UInt32) -> String {
+        "\(value >> 24).\((value >> 16) & 255).\((value >> 8) & 255).\(value & 255)"
+    }
+
+    private static func ipSort(_ address: String) -> UInt32 {
+        ipv4(address) ?? 0
+    }
+}

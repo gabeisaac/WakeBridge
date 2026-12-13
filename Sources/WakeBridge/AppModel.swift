@@ -73,6 +73,38 @@ final class AppModel: ObservableObject {
         phases = Dictionary(uniqueKeysWithValues: state.devices.map { ($0.id, DevicePhase.unknown) })
     }
 
+    var isRefreshing: Bool {
+        devices.contains { phase(for: $0.id).isWorking && operations[$0.id]?.kind == .refresh }
+    }
+
+    func scanNetwork(bridgeID: UUID?) async -> NetworkScanResult {
+        let ssh: BridgeSettings
+        if let id = bridgeID, let bridge = bridges.first(where: { $0.id == id }) {
+            ssh = BridgeList.sshSettings(for: bridge, preferences: settings)
+        } else if bridgeID == nil, let bridge = bridges.first {
+            ssh = BridgeList.sshSettings(for: bridge, preferences: settings)
+        } else if !Validation.trimmed(settings.host).isEmpty {
+            ssh = settings
+        } else {
+            return NetworkScanResult(devices: [], summary: "", message: "Set the bridge in Settings, then try again.")
+        }
+        return await engine.discover(settings: ssh)
+    }
+
+    func addDiscovered(_ found: [DiscoveredDevice], bridgeID: UUID?) {
+        let saved = Set(devices.compactMap { Validation.normalizedMAC($0.macAddress) })
+        for item in found {
+            guard !saved.contains(item.macAddress) else { continue }
+            addDevice(Device(
+                name: item.ipAddress,
+                macAddress: item.macAddress,
+                ipAddress: item.ipAddress,
+                broadcastAddress: item.broadcastAddress,
+                bridgeID: bridgeID
+            ))
+        }
+    }
+
     var menuBarStatus: MenuBarStatus {
         if devices.contains(where: { phase(for: $0.id).isWorking }) {
             return .working
@@ -639,9 +671,7 @@ final class AppModel: ObservableObject {
     private func begin(_ kind: Kind, device: Device) {
         operations[device.id]?.task.cancel()
         let generation = UUID()
-        if kind == .wake {
-            phases[device.id] = .working(WakeCopy.checking)
-        }
+        phases[device.id] = .working(WakeCopy.checking)
         let ssh: BridgeSettings
         if let bridge = BridgeList.bridge(for: device, in: bridges) {
             ssh = BridgeList.sshSettings(for: bridge, preferences: settings)

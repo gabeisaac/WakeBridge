@@ -77,6 +77,16 @@ public enum CommandBuilder {
         try remote(settings, "ip -o -4 addr show")
     }
 
+    /// Pings each validated address, then prints the bridge's neighbor table. The list is built here, not from typed text.
+    public static func neighborProbe(hosts: [String], settings: BridgeSettings) throws -> SSHCommand {
+        guard !hosts.isEmpty, hosts.count <= LAN.maximumScanHosts else { throw InputError.ipAddress }
+        for host in hosts {
+            guard Validation.isValidIPv4(host) else { throw InputError.ipAddress }
+        }
+        let pings = hosts.map { "ping -c 1 -W 1 \($0) >/dev/null 2>&1 &" }.joined(separator: " ")
+        return try remote(settings, "\(pings) wait; ip neigh show")
+    }
+
     private static func packet(mac: String, broadcast: String) throws -> String {
         guard let normalizedMAC = Validation.normalizedMAC(mac) else { throw InputError.macAddress }
         let broadcastAddress = Validation.trimmed(broadcast)

@@ -753,6 +753,7 @@ private struct PhoneDeviceForm: View {
     @State private var bridgeID: UUID?
     @State private var showErrors = false
     @State private var showDeleteConfirm = false
+    @State private var showScan = false
 
     private let deviceID: UUID
     private let isNew: Bool
@@ -833,8 +834,9 @@ private struct PhoneDeviceForm: View {
                         Text("Port \(onlinePort)")
                     }
                 }
+                Button("Scan network") { showScan = true }
             } footer: {
-                Text("The address the bridge checks. Any reply accepts ping, Remote Desktop, or SSH.")
+                Text("The address the bridge checks. Scan network asks the bridge which computers are on its local network. Any reply accepts ping, Remote Desktop, or SSH.")
             }
             Section {
                 TextField("Broadcast address", text: $broadcastAddress)
@@ -871,6 +873,19 @@ private struct PhoneDeviceForm: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Removes it from WakeBridge. The computer is left as it is.")
+        }
+        .sheet(isPresented: $showScan) {
+            PhoneNetworkScan(bridgeID: bridgeID ?? model.bridges.first?.id) { found in
+                ipAddress = found.ipAddress
+                macAddress = found.macAddress
+                if broadcastAddress == Device.defaultBroadcast || broadcastAddress.isEmpty {
+                    broadcastAddress = found.broadcastAddress
+                }
+                if Validation.trimmed(name).isEmpty {
+                    name = found.ipAddress
+                }
+                showScan = false
+            }
         }
         .navigationTitle(isNew ? "Add Device" : "Edit Device")
         .navigationBarTitleDisplayMode(.inline)
@@ -916,6 +931,114 @@ private struct PhoneDeviceForm: View {
         showErrors = true
         guard let device = draft.makeDevice(id: deviceID) else { return }
         onSave(device)
+    }
+}
+
+private struct PhoneNetworkScan: View {
+    @EnvironmentObject private var model: PhoneModel
+    @Environment(\.dismiss) private var dismiss
+    var bridgeID: UUID?
+    var onUse: (DiscoveredDevice) -> Void
+
+    @State private var result: NetworkScanResult?
+    @State private var selected: Set<String> = []
+    @State private var running = true
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if running {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Asking the bridge which computers are on its network…")
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(24)
+                } else if let result {
+                    List {
+                        if let message = result.message {
+                            Section {
+                                Text(message)
+                                    .foregroundStyle(result.devices.isEmpty ? .red : .secondary)
+                            }
+                        }
+                        if !result.summary.isEmpty {
+                            Section {
+                                Text(result.summary)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Section {
+                            ForEach(result.devices) { device in
+                                let saved = model.devices.contains { Validation.normalizedMAC($0.macAddress) == device.macAddress }
+                                Toggle(isOn: binding(for: device, saved: saved)) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(device.ipAddress)
+                                        Text(saved ? "\(device.macAddress) · Already added" : device.macAddress)
+                                            .font(.caption.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .disabled(saved)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Scan network")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") { addSelected() }
+                        .disabled(selected.isEmpty)
+                }
+                ToolbarItem(placement: .bottomBar) {
+                    Button("Use for this computer") { useSelected() }
+                        .disabled(selected.count != 1)
+                }
+            }
+            .task { await scan() }
+        }
+    }
+
+    private func binding(for device: DiscoveredDevice, saved: Bool) -> Binding<Bool> {
+        Binding(
+            get: { saved || selected.contains(device.macAddress) },
+            set: { isOn in
+                if saved { return }
+                if isOn {
+                    selected.insert(device.macAddress)
+                } else {
+                    selected.remove(device.macAddress)
+                }
+            }
+        )
+    }
+
+    private func chosen() -> [DiscoveredDevice] {
+        result?.devices.filter { selected.contains($0.macAddress) } ?? []
+    }
+
+    private func useSelected() {
+        guard let device = chosen().first else { return }
+        onUse(device)
+    }
+
+    private func addSelected() {
+        model.addDiscovered(chosen(), bridgeID: bridgeID)
+        dismiss()
+    }
+
+    private func scan() async {
+        let found = await model.scanNetwork(bridgeID: bridgeID)
+        if Task.isCancelled { return }
+        result = found
+        running = false
     }
 }
 

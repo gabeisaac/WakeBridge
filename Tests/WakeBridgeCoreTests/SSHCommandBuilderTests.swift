@@ -225,6 +225,38 @@ struct SSHCommandBuilderTests {
             )
         }
     }
+
+    @Test func scanStaysOnTheLocalNetworkAndKeepsAnsweredComputers() throws {
+        let output = """
+        2: eth0    inet 192.168.0.10/24 brd 192.168.0.255 scope global eth0
+        3: tailscale0    inet 100.95.1.2/32 brd 100.95.1.2 scope global tailscale0
+        4: wan    inet 10.1.2.5/16 brd 10.1.255.255 scope global wan
+        """
+        let ranges = LAN.scanRanges(in: LAN.parseAddresses(output))
+        #expect(ranges.map(\.label) == ["192.168.0.0/24", "10.1.2.0/24"])
+        #expect(!ranges[0].hosts.contains("192.168.0.10"))
+        #expect(ranges[0].hosts.contains("192.168.0.102"))
+        #expect(ranges[0].broadcast == "192.168.0.255")
+
+        let neighbors = """
+        192.168.0.102 dev eth0 lladdr 64:51:06:5A:09:C2 REACHABLE
+        192.168.0.1 dev eth0 lladdr aa:bb:cc:dd:ee:ff STALE
+        192.168.0.8 dev eth0 FAILED
+        100.95.1.2 dev tailscale0 lladdr 02:00:00:00:00:01 REACHABLE
+        192.168.0.9 dev eth0 lladdr ff:ff:ff:ff:ff:ff REACHABLE
+        """
+        let found = LAN.parseNeighbors(neighbors, ranges: ranges)
+        #expect(found.map(\.ipAddress) == ["192.168.0.1", "192.168.0.102"])
+        #expect(found[1].macAddress == "64:51:06:5a:09:c2")
+        #expect(found[0].broadcastAddress == "192.168.0.255")
+
+        let command = try CommandBuilder.neighborProbe(hosts: ["192.168.0.102"], settings: sampleSettings())
+        #expect(command.remoteCommand.contains("ping -c 1 -W 1 192.168.0.102"))
+        #expect(command.remoteCommand.hasSuffix("wait; ip neigh show"))
+        #expect(throws: InputError.ipAddress) {
+            try CommandBuilder.neighborProbe(hosts: ["192.168.0.102;id"], settings: sampleSettings())
+        }
+    }
 }
 
 private let samplePublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA wakebridge"

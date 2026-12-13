@@ -16,7 +16,7 @@ struct MenuBarContentView: View {
             MenuRow(title: "Wake All", systemImage: "bolt.fill", isEnabled: !model.wakeAllTargets.isEmpty, helpText: "Wakes every computer included in Wake All.") {
                 model.wakeAll()
             }
-            MenuRow(title: "Refresh Status", systemImage: "arrow.clockwise", isEnabled: !model.devices.isEmpty, helpText: "Checks which computers are on. Does not wake them.") {
+            MenuRow(title: "Refresh Status", systemImage: "arrow.clockwise", isEnabled: !model.devices.isEmpty, busy: model.isRefreshing, helpText: "Checks which computers are on. Does not wake them.") {
                 model.refreshAllQuietly()
             }
             Divider()
@@ -149,6 +149,7 @@ private struct MenuRow: View {
     var phase: DevicePhase?
     var icon: String? = nil
     var isEnabled: Bool = true
+    var busy: Bool = false
     var helpText: String = ""
     var action: () -> Void
 
@@ -186,6 +187,10 @@ private struct MenuRow: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if busy {
+                    ProgressView()
+                        .controlSize(.small)
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)

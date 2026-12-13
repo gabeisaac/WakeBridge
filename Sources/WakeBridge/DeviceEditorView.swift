@@ -113,6 +113,7 @@ struct DeviceEditorView: View {
     @State private var draft: DeviceDraft
     @State private var showErrors = false
     @State private var showIconPicker = false
+    @State private var showScan = false
 
     private let deviceID: UUID
     private let title: String
@@ -142,6 +143,19 @@ struct DeviceEditorView: View {
         .onAppear {
             if draft.bridgeID == nil {
                 draft.bridgeID = model.bridges.first?.id
+            }
+        }
+        .sheet(isPresented: $showScan) {
+            NetworkScanSheet(bridgeID: draft.bridgeID ?? model.bridges.first?.id) { found in
+                draft.ipAddress = found.ipAddress
+                draft.macAddress = found.macAddress
+                if draft.broadcastAddress == Device.defaultBroadcast || draft.broadcastAddress.isEmpty {
+                    draft.broadcastAddress = found.broadcastAddress
+                }
+                if Validation.trimmed(draft.name).isEmpty {
+                    draft.name = found.ipAddress
+                }
+                showScan = false
             }
         }
     }
@@ -200,6 +214,12 @@ struct DeviceEditorView: View {
                 monospaced: true,
                 caption: "The address the bridge checks on your network."
             )
+            Button("Scan network") { showScan = true }
+                .help("Asks the bridge which computers are on its local network. Choose which ones to add.")
+            Text("The bridge pings its own network and lists the addresses that answer. A sleeping computer may not appear.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Picker(selection: $draft.onlineKind) {
                 ForEach(OnlineKind.allCases, id: \.self) { kind in
                     Text(kind.title).tag(kind)
@@ -324,5 +344,105 @@ struct DeviceEditorView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+private struct NetworkScanSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    var bridgeID: UUID?
+    var onUse: (DiscoveredDevice) -> Void
+
+    @State private var result: NetworkScanResult?
+    @State private var selected: Set<String> = []
+    @State private var running = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Scan network")
+                .font(.title2.weight(.semibold))
+            if running {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Asking the bridge which computers are on its network…")
+                        .foregroundStyle(.secondary)
+                }
+            } else if let result {
+                if let message = result.message {
+                    Text(message)
+                        .foregroundStyle(result.devices.isEmpty ? Color.red : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !result.summary.isEmpty {
+                    Text(result.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                List(result.devices) { device in
+                    let saved = alreadySaved(device)
+                    Toggle(isOn: binding(for: device, saved: saved)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(device.ipAddress)
+                            Text(saved ? "\(device.macAddress) · Already added" : device.macAddress)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(saved)
+                }
+            }
+            HStack {
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Use for this computer") { useSelected() }
+                    .disabled(selected.count != 1)
+                Button("Add selected") { addSelected() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(selected.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 460, height: 480)
+        .task { await scan() }
+    }
+
+    private func binding(for device: DiscoveredDevice, saved: Bool) -> Binding<Bool> {
+        Binding(
+            get: { saved || selected.contains(device.macAddress) },
+            set: { isOn in
+                if saved { return }
+                if isOn {
+                    selected.insert(device.macAddress)
+                } else {
+                    selected.remove(device.macAddress)
+                }
+            }
+        )
+    }
+
+    private func alreadySaved(_ device: DiscoveredDevice) -> Bool {
+        model.devices.contains { Validation.normalizedMAC($0.macAddress) == device.macAddress }
+    }
+
+    private func chosen() -> [DiscoveredDevice] {
+        result?.devices.filter { selected.contains($0.macAddress) } ?? []
+    }
+
+    private func useSelected() {
+        guard let device = chosen().first else { return }
+        onUse(device)
+    }
+
+    private func addSelected() {
+        model.addDiscovered(chosen(), bridgeID: bridgeID)
+        dismiss()
+    }
+
+    private func scan() async {
+        let found = await model.scanNetwork(bridgeID: bridgeID)
+        if Task.isCancelled { return }
+        result = found
+        running = false
     }
 }

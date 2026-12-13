@@ -14,11 +14,14 @@ final class StatusItemController: NSObject {
     private var modelSink: AnyCancellable?
     private var hotKey: EventHotKeyRef?
     private var model: AppModel?
+    private var spinTimer: Timer?
+    private var spinAngle: CGFloat = 0
 
     func install(model: AppModel) {
         guard statusItem == nil else { return }
         self.model = model
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.imageScaling = .scaleProportionallyDown
         item.button?.target = self
         item.button?.action = #selector(click(_:))
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -136,8 +139,35 @@ final class StatusItemController: NSObject {
 
     private func refreshIcon() {
         guard let model, let button = statusItem?.button else { return }
-        button.image = MenuBarIcon.image(for: model.menuBarStatus)
+        button.imageScaling = .scaleProportionallyDown
         button.toolTip = model.statusToolTip
+        if model.menuBarStatus == .working {
+            startSpinning()
+        } else {
+            stopSpinning()
+            button.image = MenuBarIcon.image(for: model.menuBarStatus)
+        }
+    }
+
+    private func startSpinning() {
+        guard spinTimer == nil else { return }
+        spinAngle = 0
+        statusItem?.button?.image = MenuBarIcon.image(for: .working, angle: 0)
+        let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.model?.menuBarStatus == .working, let button = self.statusItem?.button else { return }
+                self.spinAngle = (self.spinAngle + 30).truncatingRemainder(dividingBy: 360)
+                button.image = MenuBarIcon.image(for: .working, angle: self.spinAngle)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        spinTimer = timer
+    }
+
+    private func stopSpinning() {
+        spinTimer?.invalidate()
+        spinTimer = nil
+        spinAngle = 0
     }
 
     func apply(_ appearance: NSAppearance?) {

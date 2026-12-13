@@ -27,12 +27,60 @@ struct MenuBarIcon: View {
         }
     }
 
-    static func image(for status: MenuBarStatus) -> NSImage {
+    /// Drawn smaller than the menu bar slot, with space above and below, so the circle is not clipped.
+    static func image(for status: MenuBarStatus, angle: CGFloat = 0) -> NSImage {
+        let side: CGFloat = 16
+        let symbol = symbol(for: status)
+        let canvas = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
+            let symbolSize = symbol.size
+            guard symbolSize.width > 0, symbolSize.height > 0 else { return false }
+            let maxSide: CGFloat = 12
+            let scale = min(maxSide / symbolSize.width, maxSide / symbolSize.height, 1)
+            let draw = NSSize(width: symbolSize.width * scale, height: symbolSize.height * scale)
+            NSGraphicsContext.saveGraphicsState()
+            if angle != 0 {
+                let transform = NSAffineTransform()
+                transform.translateX(by: side / 2, yBy: side / 2)
+                transform.rotate(byDegrees: angle)
+                transform.translateX(by: -side / 2, yBy: -side / 2)
+                transform.concat()
+            }
+            symbol.draw(
+                in: NSRect(
+                    x: (side - draw.width) / 2,
+                    y: (side - draw.height) / 2,
+                    width: draw.width,
+                    height: draw.height
+                ),
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1
+            )
+            NSGraphicsContext.restoreGraphicsState()
+            return true
+        }
+        canvas.isTemplate = status == .idle
+        canvas.accessibilityDescription = label(for: status)
+        return canvas
+    }
+
+    private static func label(for status: MenuBarStatus) -> String {
+        switch status {
+        case .idle:
+            return "WakeBridge"
+        case .working:
+            return "WakeBridge, checking"
+        case .failed:
+            return "WakeBridge, a device needs attention"
+        }
+    }
+
+    private static func symbol(for status: MenuBarStatus) -> NSImage {
         let base = NSImage(
             systemSymbolName: "bolt.horizontal.circle",
             accessibilityDescription: "WakeBridge"
         ) ?? NSImage()
-        var configuration = NSImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        var configuration = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
         switch status {
         case .idle:
             break
