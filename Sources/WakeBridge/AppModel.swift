@@ -77,6 +77,10 @@ final class AppModel: ObservableObject {
         devices.contains { phase(for: $0.id).isWorking && operations[$0.id]?.kind == .refresh }
     }
 
+    var isWaking: Bool {
+        devices.contains { phase(for: $0.id).isWorking && operations[$0.id]?.kind == .wake }
+    }
+
     func scanNetwork(bridgeID: UUID?) async -> NetworkScanResult {
         let ssh: BridgeSettings
         if let id = bridgeID, let bridge = bridges.first(where: { $0.id == id }) {

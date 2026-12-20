@@ -27,6 +27,7 @@ final class StatusItemController: NSObject {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem = item
         refreshIcon()
+        DispatchQueue.main.async { [weak self] in self?.refreshIcon() }
         modelSink = model.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.refreshIcon() }
         }
@@ -141,23 +142,32 @@ final class StatusItemController: NSObject {
         guard let model, let button = statusItem?.button else { return }
         button.imageScaling = .scaleProportionallyDown
         button.toolTip = model.statusToolTip
-        if model.menuBarStatus == .working {
-            startSpinning()
+        let side = iconSide(button)
+        if model.isWaking {
+            stopSpinning()
+            button.image = MenuBarIcon.image(for: .working, side: side)
+        } else if model.isRefreshing {
+            startSpinning(side: side)
         } else {
             stopSpinning()
-            button.image = MenuBarIcon.image(for: model.menuBarStatus)
+            button.image = MenuBarIcon.image(for: model.menuBarStatus, side: side)
         }
     }
 
-    private func startSpinning() {
+    private func iconSide(_ button: NSStatusBarButton) -> CGFloat {
+        let height = button.bounds.height
+        return height > 1 ? height : NSStatusBar.system.thickness
+    }
+
+    private func startSpinning(side: CGFloat) {
         guard spinTimer == nil else { return }
         spinAngle = 0
-        statusItem?.button?.image = MenuBarIcon.image(for: .working, angle: 0)
+        statusItem?.button?.image = MenuBarIcon.image(for: .working, angle: 0, side: side)
         let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.model?.menuBarStatus == .working, let button = self.statusItem?.button else { return }
+                guard let self, self.model?.isRefreshing == true, self.model?.isWaking != true, let button = self.statusItem?.button else { return }
                 self.spinAngle = (self.spinAngle + 30).truncatingRemainder(dividingBy: 360)
-                button.image = MenuBarIcon.image(for: .working, angle: self.spinAngle)
+                button.image = MenuBarIcon.image(for: .working, angle: self.spinAngle, side: self.iconSide(button))
             }
         }
         RunLoop.main.add(timer, forMode: .common)

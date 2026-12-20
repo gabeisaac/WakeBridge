@@ -27,15 +27,15 @@ struct MenuBarIcon: View {
         }
     }
 
-    /// Drawn smaller than the menu bar slot, with space above and below, so the circle is not clipped.
-    static func image(for status: MenuBarStatus, angle: CGFloat = 0) -> NSImage {
-        let side: CGFloat = 16
-        let symbol = symbol(for: status)
+    /// Fills the menu bar slot, with a small margin so the circle is not clipped.
+    static func image(for status: MenuBarStatus, angle: CGFloat = 0, side: CGFloat = 22) -> NSImage {
+        let side = max(side, 16)
+        let symbol = symbol(for: status, pointSize: side)
         let canvas = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
             let symbolSize = symbol.size
             guard symbolSize.width > 0, symbolSize.height > 0 else { return false }
-            let maxSide: CGFloat = 12
-            let scale = min(maxSide / symbolSize.width, maxSide / symbolSize.height, 1)
+            let maxSide = max(side - 4, 12)
+            let scale = min(maxSide / symbolSize.width, maxSide / symbolSize.height)
             let draw = NSSize(width: symbolSize.width * scale, height: symbolSize.height * scale)
             NSGraphicsContext.saveGraphicsState()
             if angle != 0 {
@@ -75,12 +75,12 @@ struct MenuBarIcon: View {
         }
     }
 
-    private static func symbol(for status: MenuBarStatus) -> NSImage {
+    private static func symbol(for status: MenuBarStatus, pointSize: CGFloat) -> NSImage {
         let base = NSImage(
             systemSymbolName: "bolt.horizontal.circle",
             accessibilityDescription: "WakeBridge"
         ) ?? NSImage()
-        var configuration = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
+        var configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
         switch status {
         case .idle:
             break
